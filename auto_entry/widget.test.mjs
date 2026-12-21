@@ -169,3 +169,22 @@ test("admin can pause and resume each card, others see the deadline", () => {
     assert.doesNotMatch(render(row),/data-pause=/);
   }
 });
+
+test("version footer requires a boolean opt-in on both dashboard cards", t => {
+  t.after(() => { delete globalThis.window; });
+  globalThis.window = {matchMedia:()=>({matches:true})};
+  for (const [name,Card] of elements) {
+    const widget=new Card();
+    widget.content={querySelectorAll:()=>[]};
+    widget.localName=name;
+    widget.h={states:{}};
+    widget.view={connected:true,version:"integration-test",statuses:[
+      {type:"gate",id:"drive",state:"opening",moving:true,percent:80,visualTarget:70},
+    ]};
+    for (const show_version of [undefined,false,"true",1,true]) {
+      widget.setConfig({entry:"drive",show_version});
+      assert.equal(widget.content.innerHTML.includes("integration-test"),show_version===true);
+      assert.match(widget.content.innerHTML,/data-target="70"/);
+    }
+  }
+});

@@ -154,6 +154,12 @@ export function createRuntime({ ha, file }) {
             }
           : {}),
       };
+      // A one-second visual target only. Never feed projected position into control.
+      if (e.type === "gate" && reading.moving && !closed && reading.percent != null &&
+          ["opening","closing"].includes(reading.state)) {
+        const next = gates.get(e.id).estimate(now + 1000);
+        if (next != null) row.visualTarget = Math.min(99, Math.max(1, next));
+      }
       if (connected)
         ctrl.update(
           e,
@@ -406,7 +412,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.3.5" &&
+          (await ha.call("auto_entry/status")).version === "0.3.6" &&
           subscriptions.size > 0
         );
       } catch {

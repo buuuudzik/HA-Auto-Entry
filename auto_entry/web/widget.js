@@ -133,24 +133,63 @@ dialog.options{box-sizing:border-box;width:min(440px,95vw);max-width:95vw;max-he
 @media(prefers-reduced-motion:reduce){.ae *{transition:none!important;animation:none!important}}
 `;
 
-// Carry the current hinge positions over a status refresh, including mid-animation.
-export function paint(root, html) {
-  const prior = new Map();
-  const animate = !window.matchMedia("(prefers-reduced-motion: reduce)")
-    .matches;
+const runningGates = new WeakMap();
+function leafTransform(fraction, side) {
+  const angle = (1 - fraction) * Math.PI * 0.45;
+  return `matrix(${Math.cos(angle)},${side * Math.sin(angle) * 0.13},0,1,0,0)`;
+}
+
+// One clock for the percentage, bar and both leaves. A redraw (e.g. feedback)
+// resumes the same interval instead of predicting another second of travel.
+function animateGate(node, previous, interval) {
+  const { direction, position, target } = node.dataset;
+  const measured = Number(position);
+  if (!["opening","closing"].includes(direction) || measured === 0 || measured === 100) return;
+  const opening = direction === "opening";
+  const end = target == null ? measured : Number(target);
+  const same = previous?.direction === direction;
+  const start = same ? previous.value : measured;
+  if (!Number.isFinite(end) || (opening ? start < end : start > end)) return;
+  const now = performance.now();
+  const until = start === end ? now : same && previous.end === end ? previous.until : now + interval;
+  const label = node.querySelector("[data-percent]");
+  const bar = node.querySelector(".bar div");
+  const leaves = node.querySelectorAll("[data-leaf]");
+  const animation = { value:start, direction, end, until };
+  runningGates.set(node, animation);
+  function frame(time) {
+    if (!node.isConnected) return;
+    const progress = until <= now ? 1 : Math.max(0,Math.min(1,(time-now)/(until-now)));
+    const value = start + (end-start)*progress;
+    animation.value = value;
+    const text = Math.round(value)+"%";
+    if (label.textContent !== text) label.textContent = text;
+    bar.style.transform = "scaleX(" + value/100 + ")";
+    for (const leaf of leaves) leaf.style.transform = leafTransform(value/100, Number(leaf.dataset.leaf));
+    if (progress < 1) animation.frame = requestAnimationFrame(frame);
+  }
+  frame(now);
+}
+
+export function paint(root, html, interval = 1000) {
+  const prior = new Map(), gates = new Map();
+  const animate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  for (const node of root.querySelectorAll("[data-gate]")) {
+    const old = runningGates.get(node);
+    if (old?.frame != null) cancelAnimationFrame(old.frame);
+    gates.set(node.dataset.gate, old ?? {value:Number(node.dataset.position),direction:node.dataset.direction});
+  }
   if (animate)
     for (const node of root.querySelectorAll("[data-hinge]"))
       prior.set(node.dataset.hinge, getComputedStyle(node).transform);
   root.innerHTML = html;
-  if (!prior.size) return;
+  if (!animate) return;
+  for (const node of root.querySelectorAll("[data-gate]"))
+    animateGate(node,gates.get(node.dataset.gate),interval);
   for (const node of root.querySelectorAll("[data-hinge]")) {
-    const from = prior.get(node.dataset.hinge),
-      to = getComputedStyle(node).transform;
+    const from = prior.get(node.dataset.hinge), to = getComputedStyle(node).transform;
     if (from && from !== to)
-      node.animate([{ transform: from }, { transform: to }], {
-        duration: node.dataset.hinge.endsWith("-bar") ? 500 : 760,
-        easing: "ease-in-out",
-      });
+      node.animate([{ transform: from }, { transform: to }], {duration:760,easing:"ease-in-out"});
   }
 }
 function landscape() {
@@ -186,11 +225,8 @@ function entrance(r, t) {
   const fraction = gate ? r.percent / 100 : r.closed ? 1 : 0;
   const key = esc(r.id || r.type) + "-" + r.type;
   // Project both leaves onto the same ground plane, mirrored about the centre.
-  const angle = (1 - fraction) * Math.PI * 0.45;
-  const scale = Math.cos(angle);
-  const tilt = Math.sin(angle) * 0.13;
   const hinge = (side, x, body) =>
-    `<g data-hinge="${key}-${side}" style="transform-origin:${x}px 75px;transform:matrix(${scale},${side * tilt},0,1,0,0)">${body}</g>`;
+    `<g ${gate ? `data-leaf="${side}"` : `data-hinge="${key}-${side}"`} style="transform-origin:${x}px 75px;transform:${leafTransform(fraction,side)}">${body}</g>`;
   let art = "";
   if (door) {
     const pot = (x, y) =>
@@ -417,12 +453,14 @@ export function card(r, t, admin = false, editable = admin) {
           ? "unlock"
           : r.type;
   const lock = r.lock === "open" ? "opened" : r.lock || "unknown";
-  return `<div class="ae"><div class="headline">${icon(r.type)}<strong>${esc(r.name)}</strong>
+  const progress = gate && r.percent != null
+    ? ` data-gate="${esc(r.id || r.type)}" data-position="${Number(r.percent)}" data-direction="${esc(r.state)}"${r.visualTarget != null ? ` data-target="${Number(r.visualTarget)}"` : ""}` : "";
+  return `<div class="ae"${progress}><div class="headline">${icon(r.type)}<strong>${esc(r.name)}</strong>
  ${admin ? `<button class="gear" title="${t("settings")}" aria-label="${t("settings")}" data-settings="${esc(r.id)}">${icon("gear")}</button>` : ""}</div>
  ${entrance(r, t)}
  <div class="metric"><span class="tag ${tone}">${icon(mark)}${t(gate || working || r.lock === "jammed" ? r.state : r.closed == null ? "unknown" : r.closed ? "closed" : "opened")}</span>
- ${gate ? `<b>${t("percent")} · ${r.percent == null ? "—" : r.percent + "%"}</b>` : `<b>${hideLock ? "" : icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>
- ${gate ? `<div class="bar"><div data-hinge="${esc(r.id || r.type)}-bar" style="transform:scaleX(${(r.percent ?? 0) / 100})"></div></div>` : ""}
+ ${gate ? `<b>${t("percent")} · <span data-percent>${r.percent == null ? "—" : r.percent + "%"}</span></b>` : `<b>${hideLock ? "" : icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>
+ ${gate ? `<div class="bar"><div style="transform:scaleX(${(r.percent ?? 0) / 100})"></div></div>` : ""}
  ${controls(r, t)}
  ${pauseControl(r, t, editable)}
  ${r.feedback ? `<div role="status" class="note ${r.feedback.failure ? "alert" : ""}">${icon(r.feedback.failure ? "alert" : "info")}${["waitingLock", "noLock", "noUnlock"].includes(r.feedback.message) ? esc(t("sent")) + " · " : ""}${esc(t(r.feedback.message))}</div>` : ""}</div>`;
@@ -737,7 +775,7 @@ class AutoEntry extends HTMLElement {
                 return card({ ...r, autoAt, feedback }, t, admin);
               })
               .join("")
-      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.5 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
+      }${c.show_version === true ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.6 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small>` : ""}</ha-card>`,
     );
   }
   getCardSize() {
