@@ -146,3 +146,13 @@ test("one suggested action at most, even if HA offers every command", () => {
     assert.doesNotMatch(html, /<button[^>]*disabled/);
   }
 });
+
+test("active motion draws the walking figure and badge only until detection ends", () => {
+  for (const type of ["door", "gate"]) {
+    const row = { type, detection: { phase: "pulse", motion: true } };
+    assert.match(render(row), /class="walker"/);
+    assert.match(render(row), /class="tag motion".*Wykryto ruch/s);
+    row.detection.phase = "tail";
+    assert.doesNotMatch(render(row), /class="walker"|Wykryto ruch/);
+  }
+});

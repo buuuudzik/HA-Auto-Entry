@@ -264,6 +264,31 @@ export function createRuntime({ ha, file }) {
       refresh();
       return reserved;
     },
+    preferences({ entry, changes }) {
+      const next = structuredClone(config);
+      const item = next.entries.find((e) => e.id === entry);
+      if (!item) throw Error("Unknown entry");
+      const c = (item.control ??= defaults());
+      const sources = new Set(c.geo.map((g) => g.id));
+      for (const id of states.keys())
+        if (/^sensor\.[a-z0-9_]+_open_request$/.test(id) &&
+            states.has(id.replace(/_open_request$/, "_close_request")))
+          sources.add(id);
+      if (changes === undefined)
+        return {
+          revision, disabled: c.disabled, autocloseDisabled: c.autocloseDisabled,
+          duration: c.duration, geo: c.geo, sources: [...sources],
+          systemDisabled: !!config.disabled,
+        };
+      if (changes.revision !== revision || !connected ||
+          !Array.isArray(changes.geo) || changes.geo.some((g) => !sources.has(g.id)))
+        throw Error("Invalid or stale preferences");
+      const { disabled, autocloseDisabled, duration, geo } = changes;
+      if (changes.systemDisabled !== undefined) next.disabled = changes.systemDisabled;
+      Object.assign(c, { disabled, autocloseDisabled, duration, geo });
+      this.configure({ ...next, revision });
+      return {};
+    },
     setting({ id, value }) {
       const item = view().settings.find((s) => s.id === id);
       if (!item || typeof item.value !== typeof value)
@@ -353,7 +378,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.2.7" &&
+          (await ha.call("auto_entry/status")).version === "0.2.8" &&
           subscriptions.size > 0
         );
       } catch {

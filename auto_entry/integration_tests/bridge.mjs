@@ -1,6 +1,7 @@
 import { createApp, startWidgetBridge } from "../server.mjs";
 import { createRuntime } from "../runtime.mjs";
 import { createInterface } from "node:readline";
+console.info = console.error;
 const home = process.argv[2];
 let sink;
 const r = createRuntime({

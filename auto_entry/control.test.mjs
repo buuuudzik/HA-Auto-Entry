@@ -575,3 +575,13 @@ test("log GeoTrigger changes and service result without repeating on refresh", a
   ]);
   assert.equal(logs.find((l) => l.action).target, "cover.drive");
 });
+
+test("a second active blocking input does not conceal intercom motion", () => {
+  const block = { ...motion, id: "binary_sensor.beam", mode: "level", seconds: 0 };
+  const { step, set } = setup({ blocks: [eventRule, block] });
+  set(eventRule.id, new Date(0).toISOString());
+  set(block.id, "on");
+  assert.equal(step(9).motionDetected, true);
+  assert.equal(step(10).motionDetected, undefined);
+  assert.equal(step(11).autoBlocked, true);
+});

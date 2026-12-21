@@ -67,6 +67,23 @@ export const cardCss = `
 .ae+.ae{border-top:1px solid #879ba733}
 .ae .signal{animation:aePulse 1.4s ease-in-out infinite}
 .ae .working{animation:aeSpin 2s linear infinite}
+dialog.options{box-sizing:border-box;width:min(410px,94vw);max-height:88dvh;overflow:auto;border:0;border-radius:18px;padding:0;background:var(--card-background-color,#fff);color:var(--primary-text-color,#193544);box-shadow:0 12px 50px #102e4044}
+.options::backdrop{background:#102e4066}
+.options label{display:grid;min-width:0;gap:6px;font-weight:600}
+.options .toggle{display:flex;align-items:center;justify-content:space-between}
+.options input[type=checkbox]{appearance:none;cursor:pointer;width:42px;height:24px;padding:3px;background:#819099;border-radius:20px;margin:0}
+.options input:checked{background:#007769}
+.options input[type=checkbox]::before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:white}
+.options input:checked::before{transform:translateX(18px)}
+.options select,.options input[type=number]{width:100%;min-width:0;font:inherit;color:inherit;background:var(--tint);padding:10px;border:0;border-radius:9px}
+.options small{color:var(--muted);font-size:13px}
+.options [role=alert]{color:var(--error-color,#b74018)}
+.options [role]:empty:not(input){display:none}
+@keyframes aeStride{from{transform:rotate(-30deg)}to{transform:rotate(30deg)}}
+@keyframes aeWalk{from{transform:translateX(-17px)}to{transform:translateX(17px)}}
+.ae .walker{animation:aeWalk 1.8s linear infinite alternate}
+.ae .stride{animation:aeStride .45s ease-in-out infinite alternate}
+.ae .stride.back{animation-direction:alternate-reverse}
 @keyframes aePulse{50%{opacity:.26}}
 @keyframes aeSpin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.ae *{transition:none!important;animation:none!important}}
@@ -101,6 +118,22 @@ function landscape() {
     <path fill="#c1dfc5" d="M0 74h320v58H0Z"/><path fill="#f3f0e5" d="M147 74h26l75 58H72Z"/>
     ${tree(13, 96, 1.12)}${tree(30, 91, 0.76)}${tree(302, 93, 1.22)}${tree(281, 91, 0.67)}
     <path fill="#6ab39a" d="M0 105V78q10-14 22-4 14-16 31 1 22-8 26 15v15Zm320 0V70q-12-10-24 0-17-9-25 7-25-3-27 21v7Z"/>`;
+}
+const movingPerson = (r) => r.motionDetected ||
+  (r.detection?.motion && r.detection.phase !== "tail");
+function person() {
+  return `<g stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cy="-8" r="2.4" fill="currentColor" stroke="none"/>
+    <g transform="translate(0 2)">
+      <path class="stride back" opacity=".72" d="M0 0v7.5"/>
+      <path class="stride" d="M0 0v7.5"/>
+    </g>
+    <g transform="translate(0 -3)">
+      <path class="stride" opacity=".72" d="M0 0v4l1 2"/>
+      <path class="stride back" d="M0 0v4l1 2"/>
+    </g>
+    <path d="M0-3.5V2" stroke-width="4"/>
+  </g>`;
 }
 function entrance(r, t) {
   const gate = r.type === "gate",
@@ -179,6 +212,14 @@ function entrance(r, t) {
       <path d="M-7-3v-6a7 7 0 0 1 14 0v6Z" fill="${lit ? "#ffb400" : "#91a4af"}" stroke="${lit ? "#c06400" : "#445a69"}" stroke-width="1.5"/>
       <rect x="-9" y="-4" width="18" height="4" rx="1" fill="#243d4a"/>
       ${r.lamp === "unknown" ? '<text y="-5" text-anchor="middle" fill="#142d39" font-size="12" font-weight="bold">?</text>' : '<path d="M-4-8q0-5 4-5" stroke="white" fill="none" stroke-width="2" stroke-linecap="round"/>'}</g>`;
+  }
+  if (movingPerson(r)) {
+    label = [label, t("detected")].filter(Boolean).join(" · ");
+    art += `<g transform="translate(82 99)" color="#103e59">
+      <g class="walker">
+        <ellipse cy="23" rx="14" ry="3" fill="#102e40" opacity=".25"/>
+        <g transform="scale(2.15)" style="filter:drop-shadow(0 0 1px white)">${person()}</g>
+      </g></g>`;
   }
   return `<svg class="scene" style="background:${door ? "#f2eade" : "#def2f6"}" viewBox="0 0 320 132" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${art}</svg>`;
 }
@@ -268,8 +309,10 @@ function controls(r, t) {
   const d = r.detection;
   const paused = d?.timer === "paused";
   const badge =
-    d && d.phase !== "tail"
-      ? `<span class="tag motion">${icon(d.motion ? "person" : "info")}${t(d.motion ? "detected" : "signal")}</span>`
+    movingPerson(r)
+      ? `<span class="tag motion"><svg width="22" height="22" viewBox="-12 -12 24 24" aria-hidden="true">${person()}</svg>${t("detected")}</span>`
+      : d && d.phase !== "tail"
+      ? `<span class="tag motion">${icon("info")}${t("signal")}</span>`
       : "";
   const reason = d?.timer
     ? t(paused ? (d.motion ? "pauseMotion" : "pauseTimer") : "resetTimer")
@@ -336,17 +379,7 @@ class AutoEntry extends HTMLElement {
       const btn = event.target.closest("button");
       if (!btn || btn.disabled) return;
       if (btn.dataset.settings) {
-        this.editing =
-          this.editing === btn.dataset.settings ? null : btn.dataset.settings;
-        this.render();
-      } else if (btn.dataset.entity) {
-        this.dispatchEvent(
-          new CustomEvent("hass-more-info", {
-            detail: { entityId: btn.dataset.entity },
-            bubbles: true,
-            composed: true,
-          }),
-        );
+        await this.openSettings(btn.dataset.settings);
       } else if (btn.dataset.action) {
         const { entry, action } = btn.dataset;
         const row = this.view?.statuses.find((r) => r.id === entry);
@@ -372,6 +405,82 @@ class AutoEntry extends HTMLElement {
         this.updateFeedback();
       }
     });
+  }
+  async openSettings(entry) {
+    if (!this.h?.user?.is_admin || this.editor?.open) return;
+    const row = this.view?.statuses?.find((r) => r.id === entry);
+    if (!row) return;
+    const t = translate(this.h.locale?.language || this.h.language);
+    const dialog = document.createElement("dialog");
+    this.editor = dialog;
+    dialog.className = "options";
+    dialog.innerHTML = `<form class="ae">
+      <div class="headline">${icon("gear")}<strong>${esc(row.name)} · ${t("settings")}</strong>
+      <button class="gear" type="button" aria-label="${t("cancel")}">✕</button></div>
+      <div role="status">…</div></form>`;
+    this.shadowRoot.append(dialog);
+    dialog.onclose = () => dialog.remove();
+    dialog.querySelector("button").onclick = () => dialog.close();
+    dialog.showModal();
+    const form = dialog.querySelector("form");
+    const note = form.querySelector('[role="status"]');
+    const request = { type: "auto_entry/preferences", entry };
+    let prefs;
+    try {
+      prefs = await this.h.callWS(request);
+      if (!dialog.open) return;
+      if (!prefs?.revision) throw { code: "unknown_command" };
+    } catch (err) {
+      note.textContent = t(err.code === "unknown_command" ? "missingCommand" : "error");
+      return;
+    }
+    const toggle = (name, label, active) =>
+      `<label class="toggle">${label}<input type="checkbox" role="switch" name="${name}" ${active ? "checked" : ""}></label>`;
+    const sources = prefs.sources.map((id) => {
+      const pair = prefs.geo.find((g) => g.id === id);
+      const mode = !pair ? "off" : pair.disabled ? "close" : "both";
+      const names = { off: t("off"), both: t("open") + " + " + t("close"), close: t("close") };
+      return `<label>${esc(id.slice(7, -13))}<select data-source="${esc(id)}">${Object.entries(names)
+        .map(([key, text]) => `<option value="${key}" ${mode === key ? "selected" : ""}>${text}</option>`).join("")}</select></label>`;
+    });
+    const system = this.localName === "auto-entry-system";
+    note.textContent = !system && prefs.systemDisabled ? t("systemOff") : "";
+    form.insertAdjacentHTML("beforeend", `
+      ${system ? toggle("system", "AutoEntry", !prefs.systemDisabled) : ""}
+      ${toggle("enabled", t("control"), !prefs.disabled)}
+      <small>${t("zoneHint")}</small>
+      ${toggle("timer", t("autoClose"), !prefs.autocloseDisabled)}
+      <label>${t("duration")}<input type="number" name="seconds" required min="1" max="86400" step="1" value="${prefs.duration}"></label>
+      <strong>GeoTrigger</strong>
+      <small>${t(sources.length ? "geoChoice" : "unassigned")}</small>
+      ${sources.join("")}
+      ${sources.length ? `<small>${t("geoBothHint")} ${t("geoCloseHint")} ${t("activeHint")}</small>` : ""}
+      <div role="alert"></div>
+      <div class="actions"><button type="button">${t("cancel")}</button><button type="submit" data-preferred>${t("save")}</button></div>`);
+    form.querySelector(".actions button").onclick = () => dialog.close();
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      const save = form.querySelector('[type="submit"]');
+      if (save.disabled) return;
+      const fields = form.elements;
+      const changes = {
+        revision: prefs.revision,
+        disabled: !fields.enabled.checked,
+        autocloseDisabled: !fields.timer.checked,
+        duration: fields.seconds.valueAsNumber,
+        geo: [...form.querySelectorAll("select")].filter(el => el.value !== "off")
+          .map(el => ({ id: el.dataset.source, disabled: el.value === "close" })),
+      };
+      if (system) changes.systemDisabled = !fields.system.checked;
+      save.disabled = true;
+      try {
+        await this.h.callWS({ ...request, changes });
+        dialog.close();
+      } catch (err) {
+        form.querySelector('[role="alert"]').textContent = t(err.code === "conflict" ? "settingsConflict" : "error");
+        save.disabled = false;
+      }
+    };
   }
   updateFeedback() {
     const now = Date.now();
@@ -413,6 +522,7 @@ class AutoEntry extends HTMLElement {
   }
   set hass(value) {
     if (this.h?.user?.id !== value.user?.id) {
+      this.editor?.close();
       this.feedback.clear();
       this.view = null;
       this.render();
@@ -424,6 +534,7 @@ class AutoEntry extends HTMLElement {
     this.start();
   }
   disconnectedCallback() {
+    this.editor?.close();
     clearInterval(this.timer);
     this.timer = null;
     this.view = null;
@@ -484,36 +595,12 @@ class AutoEntry extends HTMLElement {
             ? "empty"
             : null);
     const admin = this.h?.user?.is_admin;
-    const settings = (r) => {
-      if (!admin || this.editing !== r.id) return "";
-      const base = "auto_entry_" + r.id + "_";
-      const items = [
-        ["switch." + base + "disabled", "disabled"],
-        ["switch." + base + "autoclose_disabled", "autoclose_disabled"],
-        ["number." + base + "autoclose_duration", "duration"],
-      ];
-      if (this.localName === "auto-entry-system")
-        items.unshift(["switch.auto_entry_disabled", null]);
-      for (const id of Object.keys(this.h.states))
-        if (
-          id.startsWith("switch." + base + "geo_") &&
-          id.endsWith("_disabled")
-        )
-          items.push([id, null]);
-      return (
-        '<div class="ae"><div class="actions">' +
-        items
-          .filter(([id]) => this.h.states[id])
-          .map(
-            ([id, k]) =>
-              `<button data-entity="${esc(id)}">${esc(k ? t(k) : this.h.states[id].attributes.friendly_name)} · ${esc(this.h.states[id].state)}</button>`,
-          )
-          .join("") +
-        "</div></div>"
-      );
-    };
+    if (!this.content) {
+      this.content = document.createElement("div");
+      this.shadowRoot.append(this.content);
+    }
     paint(
-      this.shadowRoot,
+      this.content,
       `<style>${cardCss}ha-card{display:block}p{padding:16px}</style><ha-card>${
         problem
           ? `<p>${t(problem)}</p>`
@@ -528,10 +615,10 @@ class AutoEntry extends HTMLElement {
                     ? timestamp
                     : r.autoAt;
                 const feedback = this.feedback.get(r.id);
-                return card({ ...r, autoAt, feedback }, t, admin) + settings(r);
+                return card({ ...r, autoAt, feedback }, t, admin);
               })
               .join("")
-      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.2.7 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
+      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.2.8 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
     );
   }
   getCardSize() {

@@ -234,6 +234,7 @@ export function controller(ha, log = () => {}) {
           ["motion", "occupancy", "presence"].includes(
             source?.attributes?.device_class,
           ) || /(?:motion|occupancy|presence|ruch|pir\b|pir_)/i.test(rule.id);
+        if (motion && phase !== "tail") r.motionDetected = true;
         if (!detection || phase === "level" || detection.phase === "tail")
           detection = { phase, motion };
       }

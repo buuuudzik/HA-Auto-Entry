@@ -25,7 +25,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.2.7",
+        "version": "0.2.8",
         "connected": result["connected"],
         "statuses": [
             {
@@ -63,7 +63,7 @@ def card_view(result, user):
                 },
                 **({
                     key: status[key]
-                    for key in ("detection", "restartedBy")
+                    for key in ("detection", "restartedBy", "motionDetected")
                     if key in status
                 } if user.is_admin or all(
                     user.permissions.check_entity(entity, POLICY_READ)
@@ -222,6 +222,41 @@ async def async_setup(hass, config):
             connection.send_error(msg["id"], "failed", "AutoEntry command failed")
 
     websocket_api.async_register_command(hass, command)
+
+    @websocket_api.websocket_command({
+        vol.Required("type"): "auto_entry/preferences",
+        vol.Required("entry"): str,
+        vol.Optional("changes"): {
+            vol.Required("revision"): str,
+            vol.Optional("systemDisabled"): bool,
+            vol.Required("disabled"): bool,
+            vol.Required("autocloseDisabled"): bool,
+            vol.Required("duration"): vol.All(int, vol.Range(min=1, max=86400)),
+            vol.Required("geo"): [{vol.Required("id"): str, vol.Required("disabled"): bool}],
+        },
+    })
+    @websocket_api.async_response
+    async def preferences(_hass, connection, msg):
+        if not connection.user.is_admin:
+            connection.send_error(msg["id"], "unauthorized", "Access denied")
+            return
+        payload = {"entry": msg["entry"]}
+        if "changes" in msg:
+            payload["changes"] = msg["changes"]
+        try:
+            async with session.post("http://localhost/preferences", json=payload) as response:
+                if response.status == 409:
+                    connection.send_error(msg["id"], "conflict", "Check settings and reload")
+                    return
+                response.raise_for_status()
+                result = await response.json()
+                if not isinstance(result, dict):
+                    raise ValueError
+                connection.send_result(msg["id"], result)
+        except (aiohttp.ClientError, OSError, asyncio.TimeoutError, ValueError):
+            connection.send_error(msg["id"], "offline", "AutoEntry unavailable")
+
+    websocket_api.async_register_command(hass, preferences)
 
     @websocket_api.websocket_command({"type": "auto_entry/status"})
     @websocket_api.async_response

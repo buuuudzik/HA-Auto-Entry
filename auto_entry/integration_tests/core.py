@@ -68,6 +68,31 @@ async def run(home):
             handler(hass, connection, {"id": 1, "type": "auto_entry/status"})
             view = await asyncio.wait_for(result, 3)
             assert len(view["statuses"]) == expected and "entities" not in str(view)
+        preferences, _ = hass.data["websocket_api"]["auto_entry/preferences"]
+        async def edit_settings(name, **kwargs):
+            result = asyncio.get_running_loop().create_future()
+            connection = SimpleNamespace(
+                user=users[name],
+                send_result=lambda _, value: result.set_result(value),
+                send_error=lambda *args: result.set_exception(RuntimeError(args)),
+            )
+            preferences(hass, connection, {
+                "id": 3, "type": "auto_entry/preferences", "entry": "drive", **kwargs,
+            })
+            return await asyncio.wait_for(result, 3)
+
+        settings = await edit_settings("admin")
+        assert settings["duration"] == 60
+        changes = {key: settings[key] for key in ("revision", "geo", "disabled", "autocloseDisabled")}
+        changes["duration"] = 120
+        try:
+            await edit_settings("user", changes=changes)
+        except RuntimeError as err:
+            assert "unauthorized" in str(err)
+        else:
+            raise AssertionError("Non-admin could edit settings")
+        await edit_settings("admin", changes=changes)
+        assert (await edit_settings("admin"))["duration"] == 120
         auto_at = "sensor.auto_entry_drive_autoclose_at"
         assert hass.states.get(auto_at).attributes["device_class"] == "timestamp"
         assert hass.states.get(auto_at).state == "unknown"

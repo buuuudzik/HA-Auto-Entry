@@ -237,3 +237,45 @@ test("position follows repeated changes of direction from the last stop", () => 
   assert.equal(g.update(null, "off", 14600).state, "unknown");
   assert.equal(g.update(false, "on", 14700, 14700).state, "moving");
 });
+
+test("widget preferences persist per entry, reject stale writes and preserve outputs", () => {
+  let sink;
+  const opts = {
+    file: mkdtempSync(tmpdir() + "/ae-") + "/data",
+    ha: { connect(value) { sink = value; } },
+  };
+  const runtime = createRuntime(opts);
+  const control = { disabled: true, autocloseDisabled: true, duration: 60,
+    blocks: [], notify: [], geo: [], cycle: "switch.drive" };
+  runtime.configure({ ...config, entries: [{...e, control}, {
+    type: "door", id: "door", name: "Door", lock: "lock.front",
+    contact: "binary_sensor.door", closedWhen: "off",
+  }] });
+  const id = "sensor.car_tesla_place_dom_open_request";
+  sink.snapshot([id, id.replace("_open_", "_close_")].map(entity_id => ({entity_id, state:"false"})));
+  for (const entry of ["front", "door"]) {
+    const current = runtime.preferences({ entry });
+    assert.deepEqual(current.sources, [id]);
+    const changes = { revision: current.revision, duration: 600, disabled: false,
+      autocloseDisabled: false, geo: [{id, disabled: entry === "door"}] };
+    runtime.preferences({ entry, changes });
+    assert.throws(() => runtime.preferences({ entry, changes }));
+    const saved = runtime.preferences({ entry });
+    assert.equal(saved.duration, 600);
+    assert.deepEqual(saved.geo, changes.geo);
+    assert.throws(() => runtime.preferences({entry, changes:{...changes, revision:saved.revision, duration:0}}));
+    if (entry === "door") runtime.preferences({entry, changes:{
+      ...changes, revision:saved.revision, disabled:true, autocloseDisabled:true, geo:[],
+    }});
+  }
+  runtime.stop();
+  const restored = createRuntime(opts);
+  const [gate, door] = restored.panel().config.entries;
+  assert.equal(gate.control.cycle, control.cycle);
+  assert.equal(gate.control.geo.length, 1);
+  assert.equal(gate.control.disabled, false);
+  assert.equal(door.control.disabled, true);
+  assert.equal(door.control.autocloseDisabled, true);
+  assert.deepEqual(door.control.geo, []);
+  restored.stop();
+});

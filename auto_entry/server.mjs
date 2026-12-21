@@ -204,10 +204,12 @@ export async function startWidgetBridge(runtime, home) {
   const server = createServer(async (request, response) => {
     if (
       request.method === "POST" &&
-      ["/manual", "/setting", "/failed"].includes(request.url)
+      ["/manual", "/setting", "/failed", "/preferences"].includes(request.url)
     ) {
       try {
         const input = await body(request);
+        if (request.url === "/preferences")
+          return json(response, 200, runtime.preferences(input));
         if (request.url === "/failed") {
           runtime.commandFailed(input);
           return json(response, 200, {});
