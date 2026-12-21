@@ -6,6 +6,17 @@ export const esc = (s) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const paths = {
+  gear: "M10 2h4l.6 2.8 2 .9 2.5-1.4 2.3 3.4-2 2 .3 2.2 2.4 1.7-1.3 3.8-3-.2-1.5 1.6-.3 2.9H8l-.4-2.9-1.5-1.6-2.9.2L2 13.6l2.4-1.7.3-2.2-2-2L5 4.3l2.5 1.4 2-.9ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+  clock: "M21 13a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 8v5l3 2M9 1h6",
+  shield: "M12 2l8 3v6q0 7-8 11-8-4-8-11V5ZM8 12l3 3 5-6",
+  pin: "M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  open: "M8 5H3v14h5M16 5h5v14h-5M9 9l-3 3 3 3m6-6 3 3-3 3",
+  close: "M2 5h8v14H2ZM14 5h8v14h-8ZM6 9v6m12-6v6",
+  stop: "M5 5h14v14H5Z",
+  unlock: "M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0m-4 8v2",
+  alert: "M12 3 2 21h20ZM12 10v4m0 3v.2",
+  info: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 11v5m0-9v.3",
+  spinner: "M21 12a9 9 0 1 1-9-9",
   gate: "M2 21V5h3v16m14 0V5h3v16M5 9h14M5 18h14M9 10v8m3-8v8m3-8v8",
   door: "M3 21h18M6 21V3h12v18m-4-9h1",
   wicket: "M3 21V6m18 15V6M6 20V8l6-4 6 4v12ZM6 10h12M6 18l12-8",
@@ -16,26 +27,138 @@ const paths = {
   lock: "M5 10h14v11H5Zm3 0V7a4 4 0 0 1 8 0v3m-4 5v2",
 };
 export const icon = (k) =>
-  `<svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
+  `<svg class="${k === "spinner" ? "working" : ""}" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
 export const cardCss = `
-.ae{padding:18px;overflow-wrap:anywhere;display:grid;gap:14px;font:14px/1.45 system-ui;color:var(--primary-text-color,#193544)}
-.ae .headline,.ae .metric{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.ae .headline strong{font-size:17px;flex:1;min-width:85px}
-.ae .symbol{background:#e5f3f0;color:#006e62;padding:9px;display:flex;border-radius:12px}
-.ae .tag{font-weight:650;font-size:13px;border-radius:9px;padding:5px 10px;background:#fff0d4;color:#844c09}
-.ae .safe{background:#d9f6ec;color:#00604f}.ae .neutral{background:#e7eef4;color:#46596b}
-.ae .metric{justify-content:space-between;color:var(--secondary-text-color,#536a79)}.ae .metric b{font-variant-numeric:tabular-nums}
-.ae .bar{border-radius:8px;overflow:hidden;height:9px;background:#dce7ea}.ae .bar div{background:#00877a;height:100%;transition:width .25s linear}
-.ae .actions{display:flex;gap:6px;flex-wrap:wrap}
-.ae .actions button,.ae .clock{border:0;cursor:pointer;border-radius:12px;padding:11px 9px;min-height:44px;background:var(--secondary-background-color,#e8f1f3);color:inherit;font:inherit;font-weight:600;flex:1}
-.ae .actions button:first-child{background:#007569;color:white}
-.ae .actions button:disabled{opacity:.42;cursor:default}
-.ae .clock{color:#00604f;background:#dcf6ef;text-align:left;display:flex;align-items:center;justify-content:space-between;font-variant-numeric:tabular-nums}
-.ae .clock:disabled{cursor:default}
-.ae .alert{color:#a72421;background:#ffebe8;border-radius:10px;padding:8px}
-.ae .symbol{position:relative}.ae .symbol i{position:absolute;right:-5px;bottom:-5px;background:#fff;border-radius:50%;display:flex}
-.ae .symbol i svg{width:16px;height:16px}
-.ae+.ae{border-top:1px solid #879ba733}`;
+.ae{--ink:var(--primary-text-color,#193544);--muted:var(--secondary-text-color,#536a79);--tint:var(--secondary-background-color,#edf4f5);display:grid;min-width:0;gap:12px;padding:17px;color:var(--ink);font:14px/1.4 system-ui;overflow-wrap:anywhere}
+.ae *{box-sizing:border-box}
+.ae .headline,.ae .metric,.ae .chips,.ae .actions,.ae .tag,.ae .clock,.ae button,.ae .note{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ae .headline strong{font-size:17px;line-height:1.25;flex:1;min-width:88px;letter-spacing:-.3px}
+.ae .headline>svg{color:#079b88}
+.ae .tag,.ae .clock{font-size:12px;font-weight:650;padding:5px 9px;border-radius:20px;gap:5px;background:#fff0d4;color:#884d03}
+.ae .safe{background:#d8f6e8;color:#006449}
+.ae .neutral{background:var(--tint);color:var(--muted)}
+.ae .motion{background:#dcf2ff;color:#115e90}
+.ae .tag svg,.ae .clock svg,.ae .metric svg,.ae .note svg{width:16px;height:16px;flex:none}
+.ae .scene{display:block;width:100%;border-radius:14px;max-height:164px;background:#e1f3f5}
+.ae .metric{justify-content:space-between;font-size:13px;font-weight:550;color:var(--muted);gap:5px}
+.ae .metric b{display:flex;align-items:center;gap:5px;color:var(--ink);font-variant-numeric:tabular-nums}
+.ae .bar{margin-top:-5px;border-radius:6px;overflow:hidden;height:5px;background:var(--tint)}
+.ae .bar div{background:#009683;height:100%;transform-origin:left}
+.ae .chips{gap:6px}.ae .metric:has(+.chips){margin-bottom:12px}
+.ae button{border:0;cursor:pointer;justify-content:center;transition:background .16s,transform .16s;font:inherit;color:inherit;min-width:0}
+.ae .actions button,.ae .gear{padding:10px 7px;min-height:44px;background:var(--tint);border-radius:12px;font-size:13px;font-weight:650;flex:1}
+.ae .gear{padding:7px;flex:none;min-height:34px}
+.ae .gear svg{transition:transform .35s}
+.ae .gear:hover svg{transform:rotate(50deg)}
+.ae .actions button:not(:disabled):not([data-entity]){background:#007769;color:#fff}
+.ae .actions button[data-action=stop]:enabled{background:#ffead6;color:#99400b}
+.ae button:disabled{opacity:.52;cursor:default}
+.ae button:enabled:hover{filter:brightness(.93);transform:translateY(-1px)}
+.ae button:enabled:active{transform:scale(.965)}
+.ae .clock{color:#006556;background:#dcf6ef;font-variant-numeric:tabular-nums}
+.ae .clock.idle{color:var(--muted);background:var(--tint)}
+.ae .alert{color:#aa2929;background:#ffebe8}
+.ae .note{font-size:13px;border-radius:9px;padding:8px;flex-wrap:nowrap}
+.ae .note:not(.alert){background:var(--tint);color:var(--muted)}
+.ae+.ae{border-top:1px solid #879ba733}
+.ae .signal{animation:aePulse 1.4s ease-in-out infinite}
+.ae .working{animation:aeSpin 2s linear infinite}
+@keyframes aePulse{50%{opacity:.26}}
+@keyframes aeSpin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.ae *{transition:none!important;animation:none!important}}
+`;
+
+// Carry the current hinge positions over a status refresh, including mid-animation.
+export function paint(root, html) {
+  const prior = new Map();
+  const animate = !window.matchMedia("(prefers-reduced-motion: reduce)")
+    .matches;
+  if (animate)
+    for (const node of root.querySelectorAll("[data-hinge]"))
+      prior.set(node.dataset.hinge, getComputedStyle(node).transform);
+  root.innerHTML = html;
+  if (!prior.size) return;
+  for (const node of root.querySelectorAll("[data-hinge]")) {
+    const from = prior.get(node.dataset.hinge),
+      to = getComputedStyle(node).transform;
+    if (from && from !== to)
+      node.animate([{ transform: from }, { transform: to }], {
+        duration: node.dataset.hinge.endsWith("-bar") ? 500 : 760,
+        easing: "ease-in-out",
+      });
+  }
+}
+function landscape() {
+  const tree = (x, y, k) =>
+    `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 0v-37" stroke="#688981" stroke-width="3"/><path d="M0-65C-5-65-17-20-9-13Q0-6 9-13C17-20 5-65 0-65" fill="#70b6a4"/><path d="M0-60V-10Q15-9 10-29Z" fill="#49988b"/></g>`;
+  return `<path fill="#def2f6" d="M0 0h320v132H0z"/><circle cx="247" cy="27" r="15" fill="#ffda91"/>
+    <path fill="#fff" opacity=".8" d="M41 25a8 8 0 0 1 8-7 12 12 0 0 1 22 2 7 7 0 0 1 8 5Zm136-8a6 6 0 0 1 6-5 9 9 0 0 1 16 2q6-1 7 3Z"/>
+    <path fill="#b9dfe0" d="M0 60Q50 20 130 52T320 33V110H0Z"/><path fill="#96cec0" d="M0 50Q105 80 192 48T320 66V110H0Z"/>
+    <path fill="#c1dfc5" d="M0 74h320v58H0Z"/><path fill="#f3f0e5" d="M147 74h26l75 58H72Z"/>
+    ${tree(13, 96, 1.12)}${tree(30, 91, 0.76)}${tree(302, 93, 1.22)}${tree(281, 91, 0.67)}
+    <path fill="#6ab39a" d="M0 105V78q10-14 22-4 14-16 31 1 22-8 26 15v15Zm320 0V70q-12-10-24 0-17-9-25 7-25-3-27 21v7Z"/>`;
+}
+function entrance(r) {
+  const gate = r.type === "gate",
+    door = r.type === "door";
+  const known = gate ? r.percent != null : r.closed != null;
+  const fraction = gate ? r.percent / 100 : r.closed ? 1 : 0;
+  const key = esc(r.id || r.type) + "-" + r.type;
+  // Project both leaves onto the same ground plane, mirrored about the centre.
+  const angle = (1 - fraction) * Math.PI * 0.45;
+  const scale = Math.cos(angle);
+  const tilt = Math.sin(angle) * 0.13;
+  const hinge = (side, x, body) =>
+    `<g data-hinge="${key}-${side}" style="transform-origin:${x}px 75px;transform:matrix(${scale},${side * tilt},0,1,0,0)">${body}</g>`;
+  let art = "";
+  if (door) {
+    const pot = (x, y) =>
+      `<g transform="translate(${x} ${y})"><path fill="#398678" d="M0 0Q-25-23-18-27Q-7-27 0-7Q-8-43 0-43Q10-40 4-9Q14-32 19-25Q19-16 4 0Z"/><path d="M-13-2H13L9 16H-9Z" fill="#d18455"/><rect x="-15" y="-4" width="30" height="6" rx="2" fill="#eba778"/></g>`;
+    art = `<path fill="#f2eade" d="M0 0h320v132H0z"/><path fill="#e9ddce" d="M0 0h70l70 110H0ZM306 0h14v111h-66Z"/>
+    <path d="M0 110h320v22H0z" fill="#d9cec0"/><path d="M98 123h124l-13-10h-98Z" fill="#ac8d72"/>
+    <rect x="117" y="9" width="86" height="105" rx="3" fill="#fffdf5"/><path fill="#233e46" d="M122 114V14h76v100Z"/>
+    <path fill="#47606a" d="M122 114l22-22h54v22Z"/><path fill="#fcda90" d="M96 35l-14 32h39l-15-32Z" opacity=".55"/>
+    <rect x="94" y="26" width="14" height="14" rx="3" fill="#304b53"/><path stroke="#ffce76" stroke-width="3" d="M96 39h10"/>
+    ${pot(73, 98)}${pot(241, 98)}
+    ${
+      known
+        ? hinge(
+            1,
+            124,
+            `<rect x="124" y="16" width="72" height="98" fill="#126c68"/><path d="M130 108V22h60v86Z" stroke="#144b4e" stroke-width="2" fill="#1e8178"/>
+    <rect x="139" y="29" width="42" height="28" fill="#bce2e5" stroke="#16595a" stroke-width="3"/><path fill="#e3f6f7" d="M141 31h22l-22 20ZM176 31h3v7l-18 17h-9Z"/>
+    <path d="M160 30v26m-20-13h40" stroke="#16595a" stroke-width="3"/><path d="M139 67h36v32h-36Z" fill="none" stroke="#17645d" stroke-width="2"/><circle cx="186" cy="74" r="4" fill="#ffc670"/>`,
+          )
+        : ""
+    }`;
+  } else {
+    art = landscape();
+    const a = gate ? 46 : 116,
+      b = 320 - a;
+    if (!gate)
+      art += `<path fill="#367f71" d="M0 71H110v39H0Zm210 0h110v39H210Z"/><path d="M0 74H110m100 0h110" stroke="#65a588" stroke-width="7"/>`;
+    art += `<ellipse cx="160" cy="113" rx="${gate ? 142 : 77}" ry="5" fill="#244d55" opacity=".13"/>`;
+    for (const x of [a - 10, b + 10])
+      art += `<g transform="translate(${x} 0)"><rect x="-9" y="36" width="18" height="77" rx="1" fill="#405867"/><path fill="#293d4b" d="M3 36h6v77H3z"/><rect x="-11" y="32" width="22" height="6" rx="2" fill="#243d4a"/><rect x="-6" y="43" width="11" height="4" rx="2" fill="#ffcd75" class="${r.moving ? "signal" : ""}"/></g>`;
+    if (known && gate) {
+      const leaf = `<path d="M46 57Q100 36 158 35V109H46Z" fill="#c1e6e9" fill-opacity=".72"/>
+      ${Array.from({ length: 10 }, (_, i) => `<path d="M${55 + i * 10.4} ${35 + 19 * (1 - i / 10) ** 2}V106" stroke="#1b7c82" stroke-width="5"/>`).join("")}
+      <path d="M46 57Q100 36 158 35V109H46ZM46 99H158" stroke="#203f4b" fill="none" stroke-width="4" stroke-linejoin="round"/>`;
+      art +=
+        hinge(1, a, leaf) +
+        hinge(-1, b, `<g transform="translate(320 0) scale(-1 1)">${leaf}</g>`);
+    } else if (known) {
+      art += hinge(
+        1,
+        a,
+        `<path fill="#263e4d" d="M116 36h88v75h-88z"/>${Array.from({ length: 8 }, (_, i) => `<rect x="120" y="${40 + i * 8.5}" width="80" height="6.8" fill="${i % 2 ? "#c98e58" : "#db9e69"}"/>`).join("")}<rect x="185" y="64" width="12" height="20" rx="2" fill="#223d4c"/><path d="M192 70h-15" stroke="#fff1d2" stroke-width="3" stroke-linecap="round"/>`,
+      );
+    }
+  }
+  if (!known)
+    art += `<rect width="320" height="132" fill="#d6e2e8" opacity=".83"/><circle cx="160" cy="66" r="21" fill="#526776"/><text x="160" y="75" font-size="26" text-anchor="middle" fill="white">?</text>`;
+  return `<svg class="scene" style="background:${door ? "#f2eade" : "#def2f6"}" viewBox="0 0 320 132" aria-hidden="true">${art}</svg>`;
+}
 export async function execute(hass, btn) {
   btn.disabled = true;
   try {
@@ -48,11 +171,15 @@ export async function execute(hass, btn) {
     btn.disabled = false;
   }
 }
-function controls(r, t, admin) {
+function controls(r, t) {
   if (r.duration == null) return "";
   const gate = r.type === "gate";
+  const actions = Array.isArray(r.actions)
+    ? r.actions
+    : Object.keys(r.actions || {});
   const time = r.autoAt
     ? new Date(r.autoAt).toLocaleTimeString([], {
+        hourCycle: "h23",
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
@@ -61,25 +188,54 @@ function controls(r, t, admin) {
   const remaining = r.autoAt
     ? Math.max(0, Math.ceil((r.autoAt - Date.now()) / 1000))
     : null;
-  const actions = Array.isArray(r.actions)
-    ? r.actions
-    : Object.keys(r.actions || {});
-  return `<button class="clock ${remaining != null && remaining <= 10 ? "alert" : ""}" ${admin ? 'data-settings="' + esc(r.id) + '"' : "disabled"}>◷ ${t("autoClose")} · ${r.autocloseDisabled ? t("off") : remaining != null ? time + ' · <span data-due="' + Number(r.autoAt) + '">' + remaining + " s</span>" : r.duration + " s"} ${admin ? icon("settings") : ""}</button>
-  ${r.error && r.error !== "OK" ? `<b class="alert">${esc(r.error)}</b>` : ""}
-  ${r.info && r.info !== t(r.state) ? `<small>${esc(r.info)}</small>` : ""}
+  const duration =
+    r.duration % 60 === 0 ? r.duration / 60 + " min" : r.duration + " s";
+  const idle = r.autocloseDisabled || r.autoBlocked || r.disabled || r.blocked;
+  const info = r.autoBlocked && !r.info ? t("autoBlocked") : r.info;
+  return `<div class="chips"><span class="clock ${idle ? "idle" : ""} ${remaining != null && remaining <= 10 ? "alert" : ""}">${icon("clock")}${t("autoClose")} · ${r.autocloseDisabled ? t("off") : remaining != null ? time + ' · <span data-due="' + Number(r.autoAt) + '">' + remaining + " s</span>" : duration}</span>
+  ${r.blocked === "held" ? `<span class="tag motion">${icon("pin")}GeoTrigger</span>` : ""}</div>
+  ${r.error && r.error !== "OK" ? `<div class="note alert">${icon("alert")}${esc(r.error)}</div>` : ""}
+  ${info && info !== t(r.state) && info !== t("autoOff") && info !== t("scheduled") ? `<div class="note">${icon("info")}${esc(info)}</div>` : ""}
   ${r.blockers?.length ? `<small>${esc(r.blockers.join(", "))}</small>` : ""}
-  <div class="actions">${(gate ? ["open", "stop", "close"] : ["open", "close"]).map((a) => `<button data-entry="${esc(r.id)}" data-action="${a}" ${actions.includes(a) ? "" : "disabled"}>${gate ? { open: "↑ ", close: "↓ ", stop: "■ " }[a] : ""}${t(gate ? a : a === "open" ? "unlock" : "bolt")}</button>`).join("")}</div>`;
+  <div class="actions">${(gate ? ["open", "stop", "close"] : ["close", "open"])
+    .map((a) => {
+      const k = gate ? a : a === "open" ? "unlock" : "bolt";
+      return `<button data-entry="${esc(r.id)}" data-action="${a}" ${actions.includes(a) ? "" : "disabled"}>${icon(k === "bolt" ? "lock" : k)}${t(k)}</button>`;
+    })
+    .join("")}</div>`;
 }
 export function card(r, t, admin = false) {
   const gate = r.type === "gate",
-    ok = r.closed && (gate || r.lock === "locked");
-  const label = t(r.state);
-  return `<div class="ae"><div class="headline"><span class="symbol">${icon(r.type)}${!gate && r.lock === "locked" ? "<i>" + icon("lock") + "</i>" : ""}</span><strong>${esc(r.name)}</strong><span class="tag ${r.state === "unknown" ? "neutral" : ok && !r.moving ? "safe" : ""}">${label}</span></div>
- ${
-   gate
-     ? `<div class="metric">${t("percent")}<b>${r.percent == null ? "—" : r.percent + "%"}</b></div><div class="bar"><div style="width:${Number(r.percent) || 0}%"></div></div>`
-     : `<div class="metric">${t("contact")}<b>${t(r.closed == null ? "unknown" : r.closed ? "closed" : "opened")}</b></div><div class="metric">${t("lock")}<b>${t(r.lock === "open" ? "opened" : r.lock)}</b></div>`
- }${controls(r, t, admin)}</div>`;
+    safe = r.closed && (gate || r.lock === "locked") && !r.moving;
+  const working =
+    r.moving || ["locking", "unlocking", "opening"].includes(r.lock);
+  const tone =
+    r.state === "unknown"
+      ? "neutral"
+      : working
+        ? "motion"
+        : safe
+          ? "safe"
+          : r.lock === "jammed" || r.closed === false
+            ? "alert"
+            : "";
+  const mark = working
+    ? "spinner"
+    : safe
+      ? "shield"
+      : r.state === "unknown"
+        ? "info"
+        : r.lock === "unlocked"
+          ? "unlock"
+          : r.type;
+  const lock = r.lock === "open" ? "opened" : r.lock || "unknown";
+  return `<div class="ae"><div class="headline">${icon(r.type)}<strong>${esc(r.name)}</strong>
+ ${admin ? `<button class="gear" title="${t("settings")}" aria-label="${t("settings")}" data-settings="${esc(r.id)}">${icon("gear")}</button>` : ""}</div>
+ ${entrance(r)}
+ <div class="metric"><span class="tag ${tone}">${icon(mark)}${t(gate || working || r.lock === "jammed" ? r.state : r.closed == null ? "unknown" : r.closed ? "closed" : "opened")}</span>
+ ${gate ? `<b>${t("percent")} · ${r.percent == null ? "—" : r.percent + "%"}</b>` : `<b>${icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>
+ ${gate ? `<div class="bar"><div data-hinge="${esc(r.id || r.type)}-bar" style="transform:scaleX(${(r.percent ?? 0) / 100})"></div></div>` : ""}
+ ${controls(r, t)}</div>`;
 }
 class AutoEntry extends HTMLElement {
   constructor() {
@@ -165,7 +321,7 @@ class AutoEntry extends HTMLElement {
           Math.ceil((Number(clock.dataset.due) - Date.now()) / 1000),
         );
         clock.textContent = seconds + " s";
-        clock.closest("button").classList.toggle("alert", seconds <= 10);
+        clock.closest(".clock").classList.toggle("alert", seconds <= 10);
       }
       poll();
     }, 1000);
@@ -216,29 +372,39 @@ class AutoEntry extends HTMLElement {
         "</div></div>"
       );
     };
-    this.shadowRoot.innerHTML = `<style>${cardCss}ha-card{display:block}p{padding:16px}</style><ha-card>${
-      problem
-        ? `<p>${t(problem)}</p>`
-        : (this.errorUntil > Date.now()
-            ? "<p>" + t("commandError") + "</p>"
-            : "") +
-          rows
-            .map((r) => {
-              const timestamp = Date.parse(
-                this.h.states?.["sensor.auto_entry_" + r.id + "_autoclose_at"]
-                  ?.state,
-              );
-              const autoAt =
-                r.autoAt && Math.abs(timestamp - r.autoAt) < 1000
-                  ? timestamp
-                  : r.autoAt;
-              return card({ ...r, autoAt }, t, admin) + settings(r);
-            })
-            .join("")
-    }</ha-card>`;
+    paint(
+      this.shadowRoot,
+      `<style>${cardCss}ha-card{display:block}p{padding:16px}</style><ha-card>${
+        problem
+          ? `<p>${t(problem)}</p>`
+          : (this.errorUntil > Date.now()
+              ? "<p>" + t("commandError") + "</p>"
+              : "") +
+            rows
+              .map((r) => {
+                const timestamp = Date.parse(
+                  this.h.states?.["sensor.auto_entry_" + r.id + "_autoclose_at"]
+                    ?.state,
+                );
+                const autoAt =
+                  r.autoAt && Math.abs(timestamp - r.autoAt) < 1000
+                    ? timestamp
+                    : r.autoAt;
+                return card({ ...r, autoAt }, t, admin) + settings(r);
+              })
+              .join("")
+      }</ha-card>`,
+    );
   }
   getCardSize() {
-    return 3;
+    return (
+      Math.max(
+        1,
+        this.localName === "auto-entry-system"
+          ? this.view?.statuses?.length || 1
+          : 1,
+      ) * 7
+    );
   }
 }
 customElements.define("auto-entry-system", AutoEntry);

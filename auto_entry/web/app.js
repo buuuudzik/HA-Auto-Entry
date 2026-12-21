@@ -1,4 +1,4 @@
-import { execute, card, cardCss, icon, esc } from "./widget.js";
+import { paint, execute, card, cardCss, icon, esc } from "./widget.js";
 import { languages, translate } from "./locale.js";
 const $ = (q) => document.querySelector(q),
   dialog = $("dialog");
@@ -93,14 +93,16 @@ function list() {
   if (key === previous) return;
   previous = key;
   const empty = !data.statuses.length;
-  $("#list").innerHTML =
+  paint(
+    $("#list"),
     (empty ? `<div class="wide">${t("empty")} · ${t("demo")}</div>` : "") +
-    (empty ? demo() : data.statuses)
-      .map(
-        (r, i) =>
-          `<article>${card(r, t)}${empty ? "" : `<footer><small>${t(r.type)}</small><button data-index="${i}">${icon("edit")}${t("edit")}</button></footer>`}</article>`,
-      )
-      .join("");
+      (empty ? demo() : data.statuses)
+        .map(
+          (r, i) =>
+            `<article>${card(r, t)}${empty ? "" : `<footer><small>${t(r.type)}</small><button data-index="${i}">${icon("edit")}${t("edit")}</button></footer>`}</article>`,
+        )
+        .join(""),
+  );
   for (const btn of document.querySelectorAll("[data-action]"))
     btn.onclick = async () => {
       try {
