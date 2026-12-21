@@ -215,11 +215,26 @@ function edit(entry) {
  <button type="button" id="add-rule">${icon("add")}${t("signal")}</button>
  <label>${t("notify")}<input name="notify" value="${esc(control.notify.join(", "))}" placeholder="notify.mobile_app_…, notify.…"></label>
  <b>GeoTrigger</b>
+ ${pairs.length ? `<div class="geo-help" id="geo-help">
+   <div>${t("geoChoice")}</div>
+   <div><strong>${t("off")}</strong> ${t("geoOffHint")}</div>
+   <div><strong>${t("open")} + ${t("close")}</strong> ${t("geoBothHint")}</div>
+   <div><strong>${t("close")}</strong> ${t("geoCloseHint")}</div>
+   <div>${t("geoLockHint")}</div>
+ </div>` : ""}
  ${
    pairs
      .map((id) => {
        const g = control.geo.find((g) => g.id === id);
-       return `<label>${esc(id.slice(7, -13))}<select data-geo="${esc(id)}">${options({ none: t("off"), both: t("open") + " + " + t("close"), close: t("close") }, !g ? "none" : g.disabled ? "close" : "both")}</select></label>`;
+       const source = id.slice(7, -13);
+       const device = /^(car|tracker)_(.+)_place_(.+)$/.exec(source);
+       const name = device
+         ? [t(device[1] === "car" ? "geoCar" : "geoTracker"), device[2], device[3]].join(" · ")
+         : source.startsWith("place_") ? t("geoPlace") + " · " + source.slice(6) : "";
+       const heading = name
+         ? `${esc(name.replaceAll("_", " "))}<small>${esc(source)}</small>`
+         : esc(source);
+       return `<label class="geo-source">${heading}<select aria-describedby="geo-help" data-geo="${esc(id)}">${options({ none: t("off"), both: t("open") + " + " + t("close"), close: t("close") }, !g ? "none" : g.disabled ? "close" : "both")}</select></label>`;
      })
      .join("") || "<small>" + t("missing") + "</small>"
  }
