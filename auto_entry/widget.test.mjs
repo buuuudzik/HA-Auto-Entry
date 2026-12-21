@@ -188,3 +188,23 @@ test("version footer requires a boolean opt-in on both dashboard cards", t => {
     }
   }
 });
+
+test("dashboard card hides the status line and shows only intermediate gate percent",()=>{
+  const compact=(row)=>card({duration:60,...row},translate("pl"),false,false,true);
+  for (const percent of [0,100,null]) {
+    const html=compact({id:"g",type:"gate",state:"closed",closed:true,percent});
+    assert.doesNotMatch(html,/class="metric"|class="bar"|data-percent/);
+  }
+  assert.match(compact({id:"g",type:"gate",state:"opening",moving:true,percent:42}),/<span class="percent" data-percent>42%<\/span>/);
+  assert.doesNotMatch(compact({id:"d",type:"door",closed:true,lock:"locked"}),/Zamek ·/);
+  assert.match(render({id:"g",type:"gate",state:"closed",closed:true,percent:100}),/class="metric"/);
+});
+
+test("per-entrance car status is visible alongside autoclose without admin rights",()=>{
+  for (const [carControl,label] of [["off","Wyłączone"],["on","Włączone"],["unconfigured","Nie skonfigurowano"]]) {
+    const html=render({id:"front",type:"gate",carControl});
+    assert.ok(html.includes("Sterowanie autem · "+label));
+    assert.match(html,/Autozamykanie/);
+    assert.doesNotMatch(html,/data-settings=/);
+  }
+});

@@ -33,6 +33,9 @@
       "disabled": {
         "name": "Steuerung sperren"
       },
+      "car_control": {
+        "name": "Fahrzeugsteuerung"
+      },
       "autoclose_disabled": {
         "name": "Automatik sperren"
       },

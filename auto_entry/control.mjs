@@ -10,6 +10,9 @@ export function controls(raw, gate) {
     c[key] = raw[key];
   }
   if (raw.week !== undefined) c.week = checkedWeek(raw.week);
+  if (raw.carControl !== undefined && typeof raw.carControl !== "boolean")
+    throw Error("Invalid car control");
+  c.carControl = raw.carControl !== false;
   c.duration = raw.duration;
   if (!Number.isInteger(c.duration) || c.duration < 1 || c.duration > 86400)
     throw Error("Invalid autoclose duration");
@@ -88,11 +91,14 @@ export function controls(raw, gate) {
 export const defaults = () => ({
   disabled: true,
   autocloseDisabled: true,
+  carControl: true,
   duration: 60,
   blocks: [],
   notify: [],
   geo: [],
 });
+// A shared place may relay a car even when its current request has no event.
+const carInput = id => /^sensor\.(?:car|place)_/.test(id);
 const closeId = (id) => id.replace(/_open_request$/, "_close_request");
 const active = (v) => ["true", "on", "1"].includes(v);
 const inactive = (v) => ["false", "off", "0"].includes(v);
@@ -176,7 +182,7 @@ export function controller(ha, log = () => {}) {
     const c = e.control ?? defaults();
     // Adjusting the timer must not replay a held GeoTrigger request.
     const key = JSON.stringify([
-      { ...e, control: { ...c, duration: null, autocloseDisabled: null } },
+      { ...e, control: { ...c, duration: null, autocloseDisabled: null, carControl: null } },
       !!config.disabled,
     ]);
     let m = memory.get(e.id);
@@ -209,6 +215,14 @@ export function controller(ha, log = () => {}) {
       m.attempt = null;
       m.pending = null;
     }
+    const carOff = c.carControl === false;
+    r.carControl = !c.geo.some(g=>carInput(g.id)) ? "unconfigured" :
+      carOff || r.disabled || paused ? "off" : "on";
+    if (carOff && m.trip) {
+      log(e.id,"GeoTrigger.cancel",{action:m.trip.action,reason:"carControl"});
+      m.trip = null;
+    }
+    m.mutedCars ??= new Map();
     m.ignored ??= new Set();
     let open = false,
       close = false,
@@ -220,17 +234,35 @@ export function controller(ha, log = () => {}) {
     for (const g of c.geo) {
       const a = state(g.id),
         b = state(closeId(g.id));
+      const attributes = states.get(g.id)?.attributes;
+      const event = attributes?.auto_entry;
+      const token = event ? event.kind + ":" + event.time : "";
+      if (carInput(g.id)) {
+        // Keep observing while disabled, but never let a muted request acquire
+        // priority, block a manual command or reset the independent timer.
+        if (carOff) {
+          m.mutedCars.set(g.id,{token,open:active(a),close:active(b)});
+          m.seen.set(g.id,token);
+          continue;
+        }
+        const muted=m.mutedCars.get(g.id);
+        if (muted) {
+          if (inactive(a)) muted.open=false;
+          if (inactive(b)) muted.close=false;
+          const fresh=token && token!==muted.token;
+          const held=(muted.open && active(a)) || (muted.close && active(b));
+          if (!fresh && held) continue;
+          if (fresh || (!muted.open && !muted.close)) m.mutedCars.delete(g.id);
+        }
+      }
       // An assigned source can reset the timer without moving this entrance.
       geoBusy ||= active(a) || active(b);
       missing ||=
         (!g.disabled && !active(a) && !inactive(a)) ||
         (!active(b) && !inactive(b));
-      const attributes = states.get(g.id)?.attributes;
-      const event = attributes?.auto_entry;
       const vehicle = vehicleSource(g.id);
       // A reconnect or a newly added sensor only establishes a baseline.
       const last = m.seen.get(g.id);
-      const token = event ? event.kind + ":" + event.time : "";
       if (vehicle) {
         if (active(a) || inactive(a)) m.seen.set(g.id, token);
         else m.seen.delete(g.id);
@@ -296,7 +328,8 @@ export function controller(ha, log = () => {}) {
       m.closeSince = null;
       m.stoppedRequest = null;
     }
-    const requests = c.geo.map(({ id, disabled }) => ({
+    const requests = c.geo.map(({ id, disabled }) => carOff && carInput(id) ?
+      {id,open:"disabled",close:"disabled"} : ({
       id,
       open: disabled ? "disabled" : (state(id) ?? "missing"),
       close: state(closeId(id)) ?? "missing",
@@ -793,6 +826,7 @@ export function controller(ha, log = () => {}) {
       blocked: r.blocked,
       blockers: r.blockers,
       autoAt: r.autoAt ? new Date(r.autoAt).toISOString() : null,
+      carControl: r.carControl,
       scheduledOpen: !!planned,
       geoOpen: open && !planned,
       geoClose: close,

@@ -3,7 +3,7 @@
   "config_flow": true,
   "single_config_entry": true,
   "name": "AutoEntry",
-  "version": "0.3.7",
+  "version": "0.3.9",
   "documentation": "https://github.com/buuuudzik/HA-Auto-Entry",
   "dependencies": ["websocket_api"],
   "iot_class": "local_push",

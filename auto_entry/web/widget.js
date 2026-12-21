@@ -47,6 +47,8 @@ export const cardCss = `
 .ae .neutral{background:var(--tint);color:var(--muted)}
 .ae .motion{background:#dcf2ff;color:#115e90}
 .ae .tag svg,.ae .clock svg,.ae .metric svg,.ae .note svg{width:16px;height:16px;flex:none}
+.ae .stage{position:relative}
+.ae .percent{position:absolute;top:8px;right:8px;padding:3px 8px;border-radius:10px;background:#ffffffd9;color:#193544;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 .ae .scene{display:block;width:100%;border-radius:14px;max-height:164px;background:#e1f3f5}
 .ae .metric{justify-content:space-between;font-size:13px;font-weight:550;color:var(--muted);gap:5px}
 .ae .metric b{display:flex;align-items:center;gap:5px;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -163,8 +165,8 @@ function animateGate(node, previous, interval) {
     const value = start + (end-start)*progress;
     animation.value = value;
     const text = Math.round(value)+"%";
-    if (label.textContent !== text) label.textContent = text;
-    bar.style.transform = "scaleX(" + value/100 + ")";
+    if (label && label.textContent !== text) label.textContent = text;
+    if (bar) bar.style.transform = "scaleX(" + value/100 + ")";
     for (const leaf of leaves) leaf.style.transform = leafTransform(value/100, Number(leaf.dataset.leaf));
     if (progress < 1) animation.frame = requestAnimationFrame(frame);
   }
@@ -413,6 +415,7 @@ function controls(r, t) {
       : "";
   const info = r.autoBlocked && !r.info ? t("autoBlocked") : r.info;
   return `<div class="chips"><span class="clock ${idle ? "idle" : ""} ${remaining != null && remaining <= 10 ? "alert" : ""}">${icon(paused ? "pause" : reason ? "restart" : "clock")}${t("autoClose")} · ${r.autocloseDisabled ? t("off") : remaining != null ? time + ' · <span data-due="' + Number(r.autoAt) + '">' + remaining + " s</span>" : duration}</span>
+  ${r.carControl ? `<span class="clock ${r.carControl==="on" ? "" : "idle"}">${icon("car")}${t("carControl")} · ${t(r.carControl==="on"?"carOn":r.carControl==="off"?"carOff":"carUnset")}</span>` : ""}
   ${badge}
   ${r.scheduledOpen ? `<span class="tag motion">${icon("clock")}OPENED</span>` : r.blocked === "held" ? `<span class="tag motion">${icon("pin")}GeoTrigger</span>` : ""}</div>
   ${r.error && r.error !== "OK" ? `<div class="note alert">${icon("alert")}${esc(r.error)}</div>` : ""}
@@ -427,7 +430,7 @@ function controls(r, t) {
     })
     .join("")}</div>`;
 }
-export function card(r, t, admin = false, editable = admin) {
+export function card(r, t, admin = false, editable = admin, compact = false) {
   const gate = r.type === "gate",
     safe = r.closed && (gate || r.lock === "locked") && !r.moving;
   const working =
@@ -457,10 +460,10 @@ export function card(r, t, admin = false, editable = admin) {
     ? ` data-gate="${esc(r.id || r.type)}" data-position="${Number(r.percent)}" data-direction="${esc(r.state)}"${r.visualTarget != null ? ` data-target="${Number(r.visualTarget)}"` : ""}` : "";
   return `<div class="ae"${progress}><div class="headline">${icon(r.type)}<strong>${esc(r.name)}</strong>
  ${admin ? `<button class="gear" title="${t("settings")}" aria-label="${t("settings")}" data-settings="${esc(r.id)}">${icon("gear")}</button>` : ""}</div>
- ${entrance(r, t)}
- <div class="metric"><span class="tag ${tone}">${icon(mark)}${t(gate || working || r.lock === "jammed" ? r.state : r.closed == null ? "unknown" : r.closed ? "closed" : "opened")}</span>
- ${gate ? `<b>${t("percent")} · <span data-percent>${r.percent == null ? "—" : r.percent + "%"}</span></b>` : `<b>${hideLock ? "" : icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>
- ${gate ? `<div class="bar"><div style="transform:scaleX(${(r.percent ?? 0) / 100})"></div></div>` : ""}
+ ${compact ? `<div class="stage">${entrance(r, t)}${gate && r.percent != null && r.percent > 0 && r.percent < 100 ? `<span class="percent" data-percent>${Number(r.percent)}%</span>` : ""}</div>` : entrance(r, t)}
+ ${compact ? "" : `<div class="metric"><span class="tag ${tone}">${icon(mark)}${t(gate || working || r.lock === "jammed" ? r.state : r.closed == null ? "unknown" : r.closed ? "closed" : "opened")}</span>
+ ${gate ? `<b>${t("percent")} · <span data-percent>${r.percent == null ? "—" : r.percent + "%"}</span></b>` : `<b>${hideLock ? "" : icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>`}
+ ${gate && !compact ? `<div class="bar"><div style="transform:scaleX(${(r.percent ?? 0) / 100})"></div></div>` : ""}
  ${controls(r, t)}
  ${pauseControl(r, t, editable)}
  ${r.feedback ? `<div role="status" class="note ${r.feedback.failure ? "alert" : ""}">${icon(r.feedback.failure ? "alert" : "info")}${["waitingLock", "noLock", "noUnlock"].includes(r.feedback.message) ? esc(t("sent")) + " · " : ""}${esc(t(r.feedback.message))}</div>` : ""}</div>`;
@@ -567,6 +570,8 @@ class AutoEntry extends HTMLElement {
     main.insertAdjacentHTML("beforeend", `
       ${system ? toggle("system", "AutoEntry", !prefs.systemDisabled, "settings") : ""}
       ${toggle("enabled", t("control"), !prefs.disabled, "power")}
+      ${toggle("carControl", t("carControl"), prefs.carControl !== false, "car")}
+      <small>${t("carHint")}</small>
       ${toggle("timer", t("autoClose"), !prefs.autocloseDisabled, "clock")}
       <div class="timing"><label for="delay">${t("delayLabel")}</label>
         <span><button type="button" data-step="-1" aria-label="−">${icon("minus")}</button>
@@ -624,6 +629,7 @@ class AutoEntry extends HTMLElement {
         revision: prefs.revision,
         disabled: !fields.enabled.checked,
         autocloseDisabled: !fields.timer.checked,
+        carControl: fields.carControl.checked,
         duration: delay.valueAsNumber * Number(unit.value),
         geo: [...form.querySelectorAll("[data-source]")].filter(el => el.value !== "off")
           .map(readSource),
@@ -772,10 +778,10 @@ class AutoEntry extends HTMLElement {
                     ? timestamp
                     : r.autoAt;
                 const feedback = this.feedback.get(r.id);
-                return card({ ...r, autoAt, feedback }, t, admin);
+                return card({ ...r, autoAt, feedback }, t, admin, admin, true);
               })
               .join("")
-      }${c.show_version === true ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.7 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small>` : ""}</ha-card>`,
+      }${c.show_version === true ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.9 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small>` : ""}</ha-card>`,
     );
   }
   getCardSize() {

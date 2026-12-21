@@ -33,6 +33,9 @@
       "disabled": {
         "name": "Disabilita controllo"
       },
+      "car_control": {
+        "name": "Controllo tramite auto"
+      },
       "autoclose_disabled": {
         "name": "Disabilita chiusura automatica"
       },

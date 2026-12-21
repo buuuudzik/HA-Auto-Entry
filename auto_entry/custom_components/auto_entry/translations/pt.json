@@ -33,6 +33,9 @@
       "disabled": {
         "name": "Desativar controlo"
       },
+      "car_control": {
+        "name": "Controlo pelo veículo"
+      },
       "autoclose_disabled": {
         "name": "Desativar fecho automático"
       },

@@ -101,6 +101,7 @@ export function createRuntime({ ha, file }) {
         c = e.control ?? defaults();
       const push = (...args) => setting(d, e.name, e.type, ...args);
       push("disabled", c.disabled);
+      push("car_control", c.carControl !== false);
       push("autoclose_disabled", c.autocloseDisabled);
       push("duration", c.duration, "autoclose_duration");
       for (const g of c.geo) {
@@ -314,7 +315,7 @@ export function createRuntime({ ha, file }) {
           sources.add(id);
       if (changes === undefined)
         return {
-          revision, disabled: c.disabled, autocloseDisabled: c.autocloseDisabled,
+          revision, disabled: c.disabled, autocloseDisabled: c.autocloseDisabled, carControl:c.carControl !== false,
           duration: c.duration, geo: c.geo, sources: [...sources],
           systemDisabled: !!config.disabled,
         };
@@ -323,6 +324,7 @@ export function createRuntime({ ha, file }) {
         throw Error("Invalid or stale preferences");
       const { disabled, autocloseDisabled, duration, geo } = changes;
       if (changes.systemDisabled !== undefined) next.disabled = changes.systemDisabled;
+      if (changes.carControl !== undefined) c.carControl = changes.carControl;
       Object.assign(c, { disabled, autocloseDisabled, duration, geo });
       this.configure({ ...next, revision });
       return {};
@@ -338,7 +340,8 @@ export function createRuntime({ ha, file }) {
           (e) => "auto_entry_" + e.id === item.device,
         );
         const c = (e.control ??= defaults());
-        if (item.kind === "geo_disabled")
+        if (item.kind === "car_control") c.carControl = value;
+        else if (item.kind === "geo_disabled")
           c.geo.find(
             (g) => g.id === "sensor." + item.source + "_open_request",
           ).disabled = value;
@@ -416,7 +419,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.3.7" &&
+          (await ha.call("auto_entry/status")).version === "0.3.9" &&
           subscriptions.size > 0
         );
       } catch {

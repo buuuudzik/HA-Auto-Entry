@@ -23,6 +23,8 @@ class Setting:
             model=row["type"].title(),
         )
         self._attr_translation_key = row["kind"]
+        if row["kind"] == "car_control":
+            self._attr_icon = "mdi:car-connected"
         if row["kind"] == "geo_disabled":
             self._attr_translation_placeholders = {"source": row["source"]}
         self._value = None

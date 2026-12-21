@@ -126,6 +126,17 @@ async def run(home):
                 context=core.Context(user_id=users["admin"].id),
             )
 
+        car_switch = "switch.auto_entry_drive_car_control"
+        assert hass.states.get(car_switch).state == "on"
+        await change(car_switch, "turn_off")
+        await wait_for(lambda: hass.states.get(car_switch).state == "off")
+        prefs = await edit_settings("admin")
+        assert prefs["carControl"] is False
+        assert hass.states.get(local_switch).state == "off"
+        assert hass.states.get(geo_switch).state == "off"
+        changes.update(revision=prefs["revision"], carControl=True)
+        await edit_settings("admin", changes=changes)
+        await wait_for(lambda: hass.states.get(car_switch).state == "on")
         await change(number, "set_value", value=85)
         await wait_for(lambda: float(hass.states.get(number).state) == 85)
         await change(geo_switch, "turn_on")

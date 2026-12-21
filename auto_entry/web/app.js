@@ -295,6 +295,8 @@ function edit(entry) {
  <details id="mobile-alerts"></details>
  <label>${t("notify")}<input name="notify" value="${esc(control.notify.join(", "))}" placeholder="notify.mobile_app_…, notify.…"></label>
  <b>GeoTrigger</b>
+ <label class="inline"><input name="carControl" type="checkbox" ${control.carControl !== false ? "checked" : ""}>${icon("car")}${t("carControl")}</label>
+ <small>${t("carHint")}</small>
  ${pairs.length ? `<div class="geo-help" id="geo-help">
    <div>${t("geoChoice")}</div>
    <div><strong>${t("off")}</strong> ${t("geoOffHint")}</div>
@@ -467,6 +469,7 @@ function edit(entry) {
       mobileAlerts,
       disabled: !!row.disabled,
       autocloseDisabled: !!row.autocloseDisabled,
+      carControl: !!row.carControl,
       duration: Number(row.duration),
       week: readWeek(),
       blocks: [...form.querySelectorAll(".rule")].map(box => box.readRule()),

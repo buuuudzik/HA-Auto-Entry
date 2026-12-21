@@ -213,11 +213,13 @@ test("stale editor cannot overwrite HA disable switch, settings survive restart"
   const runtime = createRuntime(opts);
   runtime.configure(config);
   const { revision } = runtime.panel();
+  runtime.setting({ id: "switch.auto_entry_front_car_control", value: false });
   runtime.setting({ id: "switch.auto_entry_disabled", value: true });
   assert.throws(() => runtime.configure({ ...config, revision }));
   runtime.stop();
   const restored = createRuntime(opts);
   assert.equal(restored.panel().config.disabled, true);
+  assert.equal(restored.panel().config.entries[0].control.carControl,false);
   restored.stop();
 });
 test("position follows repeated changes of direction from the last stop", () => {

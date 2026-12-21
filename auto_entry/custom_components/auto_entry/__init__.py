@@ -25,7 +25,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.3.7",
+        "version": "0.3.9",
         "connected": result["connected"],
         "statuses": [
             {
@@ -60,6 +60,7 @@ def card_view(result, user):
                         "pauseUntil",
                         "autoAt",
                         "duration",
+                        "carControl",
                         "autocloseDisabled",
                     )
                     if key in status
@@ -244,6 +245,7 @@ async def async_setup(hass, config):
             vol.Optional("systemDisabled"): bool,
             vol.Required("disabled"): bool,
             vol.Required("autocloseDisabled"): bool,
+            vol.Optional("carControl"): bool,
             vol.Required("duration"): vol.All(int, vol.Range(min=1, max=86400)),
             vol.Required("geo"): [{
                 vol.Required("id"): str,

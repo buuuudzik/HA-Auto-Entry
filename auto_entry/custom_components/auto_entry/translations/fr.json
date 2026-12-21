@@ -33,6 +33,9 @@
       "disabled": {
         "name": "Désactiver la commande"
       },
+      "car_control": {
+        "name": "Commande par véhicule"
+      },
       "autoclose_disabled": {
         "name": "Désactiver la fermeture automatique"
       },

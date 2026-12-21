@@ -33,6 +33,9 @@
       "disabled": {
         "name": "Wyłącz sterowanie"
       },
+      "car_control": {
+        "name": "Sterowanie autem"
+      },
       "autoclose_disabled": {
         "name": "Wyłącz autozamykanie"
       },

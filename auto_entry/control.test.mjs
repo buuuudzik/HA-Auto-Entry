@@ -950,3 +950,50 @@ test("iOS clears its own tag after three minutes and never sends an Android patt
   assert.equal(notifications[1].message,"clear_notification");
   assert.equal(notifications[1].data.tag,notifications[0].data.tag);
 });
+
+test("car switch cancels departure and leaves manual actions and the timer available",()=>{
+  for (const id of [carPair,"sensor.place_dom_open_request"]) {
+    const {e,event,step,calls}=vehicleScenario(false,undefined,id);
+    assert.equal(event(1,"departure").departureAt,16000);
+    e.control.carControl=false;
+    const row=event(2,"D");
+    assert.equal(row.carControl,"off");
+    assert.equal(row.departureAt,undefined);
+    assert.ok(row.actions.close);
+    assert.equal(row.autoAt,7000);
+    assert.equal(event(4,"departure").autoAt,7000);
+    assert.equal(event(6,"arrival").autoAt,7000);
+    step(7);
+    assert.deepEqual(calls,["close_cover"]);
+    assert.ok(step(17,closed).actions.open);
+    assert.deepEqual(calls,["close_cover"]);
+  }
+});
+test("turning car control back on skips an outstanding opening until a fresh event",()=>{
+  const {e,event,step,calls}=vehicleScenario(false);
+  e.control.carControl=false;
+  event(2,"D",closed);
+  e.control.carControl=true;
+  assert.equal(step(3,closed).carControl,"on");
+  assert.deepEqual(calls,[]);
+  event(4,"D",closed);
+  assert.deepEqual(calls,["open_cover"]);
+});
+test("car control off ignores unavailable car sensors but keeps a separate tracker active",()=>{
+  const {step,request,set,calls}=setup({carControl:false,geo});
+  set(geo[0].id,"unavailable");
+  request(0,"close",true);
+  assert.ok(step(1,closed).actions.open);
+  request(1,"open",true);
+  step(2,closed);
+  assert.deepEqual(calls,["open_cover"]);
+});
+test("car switch prevents a parked car unlocking the door without disabling manual unlock",()=>{
+  const {e,event,calls,ctrl}=vehicleScenario(true);
+  e.control.carControl=false;
+  const locked={...closed,lock:"locked"};
+  const row=event(1,"parkHome",locked);
+  assert.equal(row.carControl,"off");
+  assert.deepEqual(calls,[]);
+  assert.equal(ctrl.reserve(e.id,"open","test").service,"unlock");
+});
