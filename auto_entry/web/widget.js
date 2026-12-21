@@ -708,7 +708,7 @@ class AutoEntry extends HTMLElement {
                 return card({ ...r, autoAt, feedback }, t, admin);
               })
               .join("")
-      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.0 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
+      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.1 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
     );
   }
   getCardSize() {

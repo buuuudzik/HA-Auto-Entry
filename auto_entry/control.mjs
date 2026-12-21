@@ -229,7 +229,7 @@ export function controller(ha, log = () => {}) {
           !Number.isFinite(event.time) || event.time > now + 2000 ||
           now - event.time > 10000 || !["open", "close", "none"].includes(action)) continue;
       const wait = event.kind === "departure" && action === "close" ? rules.delay : 0;
-      log(e.id, "GeoTrigger.event", { source:g.id, kind:event.kind,
+      log(e.id, "GeoTrigger.event", { source:g.id, kind:event.kind, gear:event.gear,
         action:g.disabled && action === "open" ? "none" : action, wait });
       if (action === "open" && g.disabled) {
         if (m.trip?.action === "close") m.trip = null;

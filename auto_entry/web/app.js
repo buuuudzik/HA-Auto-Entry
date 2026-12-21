@@ -243,53 +243,95 @@ function edit(entry) {
  ${entry ? `<code>select.auto_entry_${e.id}_command<br>sensor.auto_entry_${e.id}_status<br>${e.type === "gate" ? "sensor.auto_entry_" + e.id + "_percent_closed<br>" : ""}sensor.auto_entry_${e.id}_error<br>sensor.auto_entry_${e.id}_info<br>sensor.auto_entry_${e.id}_autoclose_at<br>type: custom:auto-entry-zone<br>entry: ${e.id}</code>` : ""}
  <div id="issue" role="alert"></div><div class="buttons">${entry ? `<button id="remove" type="button">${t("remove")}</button>` : ""}<button id="cancel" type="button">${t("cancel")}</button><button class="primary">${t("save")}</button></div></form>`;
   const form = $("form");
-  function addRule(
-    rule = { mode: "level", value: "on", seconds: 0, autoOnly: true },
-  ) {
+  function addRule(rule) {
     const box = document.createElement("section");
     box.className = "rule";
-    box.innerHTML = `<label>${t("signal")}<input class="source" required list="all" placeholder="binary_sensor.motion · event.domofon_motion" value="${esc(rule.id)}"></label>
-    <div class="times"><label>${t("mode")}<select class="mode">${options({ level: t("level"), pulse: t("impulse") }, rule.mode)}</select></label>
-    <label>${t("activeValue")}<input class="value" required value="${esc(rule.value)}" list="truth"></label></div>
-    <label><span></span><input type="number" class="seconds" max="86400" required value="${rule.seconds}"></label>
-    <label class="inline"><input type="checkbox" class="inverse" ${rule.inversed ? "checked" : ""}>${t("inverse")}</label>
-    <small></small>
-    <label class="inline"><input type="checkbox" class="only" ${rule.autoOnly ? "checked" : ""}>${t("autoOnly")}</label>
-    <button type="button">${icon("remove")}${t("remove")}</button>`;
-    const get = (sel) => box.querySelector(sel);
-    const mode = get(".mode"),
-      source = get(".source"),
-      seconds = get(".seconds");
-    function update(reset) {
-      const event = source.value.startsWith("event.");
-      if (event) mode.value = "pulse";
-      mode.disabled = event;
-      get(".value").disabled = event;
-      get(".value").closest("label").hidden = event;
-      const pulse = mode.value === "pulse";
-      seconds.min = pulse ? 1 : 0;
-      if (
-        reset &&
-        (!seconds.value || Number(seconds.value) < Number(seconds.min))
-      )
-        seconds.value = seconds.min;
-      get("span").textContent = t(pulse ? "validFor" : "holdFor");
-      const inverse = get(".inverse").checked;
-      get("small").textContent = event
-        ? t(inverse ? "eventInverse" : "eventHelp")
-        : [
-            inverse ? t("inverseHelp") : "",
-            t(pulse ? "pulseHelp" : "levelHelp"),
-          ]
-            .filter(Boolean)
-            .join(" ");
-    }
-    get(".inverse").onchange = () => update(false);
-    source.oninput = () => update(source.value.startsWith("event."));
-    mode.onchange = () => update(true);
-    get("button").onclick = () => box.remove();
-    update(false);
     $("#rules").append(box);
+    let saved = rule;
+    const value = (key) => box.querySelector("." + key);
+    box.readRule = () => saved && !box.querySelector("fieldset") ? saved : {
+      id: value("source").value.trim(),
+      mode: value("mode").value,
+      value: value("value").value || "on",
+      seconds: value("seconds").valueAsNumber,
+      autoOnly: value("only").checked,
+      inversed: value("inverse").checked,
+    };
+    function collapse(focus = false) {
+      if (!saved) return box.remove();
+      const pulse = saved.mode === "pulse";
+      const summary = [
+        t(pulse ? "impulse" : "level"),
+        saved.id.startsWith("event.") ? (saved.inversed ? t("inverted") : "") :
+          (saved.inversed ? "≠ " : "") + saved.value,
+        saved.seconds ? saved.seconds + " s" : "",
+        t(saved.autoOnly ? "onlyAuto" : "allClosing"),
+      ].filter(Boolean).join(" · ");
+      box.innerHTML = `<div class="rule-summary">
+        <div><strong>${esc(saved.id).replaceAll("_", "_<wbr>")}</strong><small>${esc(summary)}</small></div>
+        <button type="button" title="${t("edit")}" aria-label="${t("edit")} · ${esc(saved.id)}">${icon("edit")}<span>${t("edit")}</span></button>
+      </div>`;
+      const edit = value("rule-summary").querySelector("button");
+      edit.onclick = () => expand(saved);
+      if (focus) edit.focus({ preventScroll: true });
+    }
+    function expand(rule = { mode: "level", value: "on", seconds: 0, autoOnly: true }) {
+      box.innerHTML = `<fieldset><label>${t("signal")}<input class="source" required maxlength="255" pattern="[a-z][a-z0-9_]*[.][a-z0-9_]+" list="all" placeholder="binary_sensor.motion · event.domofon_motion" value="${esc(rule.id)}"></label>
+      <div class="times"><label>${t("mode")}<select class="mode">${options({ level: t("level"), pulse: t("impulse") }, rule.mode)}</select></label>
+      <label>${t("activeValue")}<input class="value" required value="${esc(rule.value)}" list="truth"></label></div>
+      <label><span></span><input type="number" class="seconds" max="86400" required value="${rule.seconds}"></label>
+      <label class="inline"><input type="checkbox" class="inverse" ${rule.inversed ? "checked" : ""}>${t("inverse")}</label>
+      <small></small>
+      <label class="inline"><input type="checkbox" class="only" ${rule.autoOnly ? "checked" : ""}>${t("autoOnly")}</label>
+      <div class="rule-actions">
+        ${saved ? `<button type="button" class="delete-rule">${icon("remove")}${t("remove")}</button>` : ""}
+        <button type="button" class="undo-rule">${t("cancel")}</button>
+        <button type="button" class="primary done-rule">${t("done")}</button>
+      </div></fieldset>`;
+      const get = (sel) => box.querySelector(sel);
+      const mode = get(".mode"),
+        source = get(".source"),
+        seconds = get(".seconds");
+      function update(reset) {
+        const event = source.value.startsWith("event.");
+        if (event) mode.value = "pulse";
+        mode.disabled = event;
+        get(".value").disabled = event;
+        get(".value").closest("label").hidden = event;
+        const pulse = mode.value === "pulse";
+        seconds.min = pulse ? 1 : 0;
+        if (
+          reset &&
+          (!seconds.value || Number(seconds.value) < Number(seconds.min))
+        )
+          seconds.value = seconds.min;
+        get("span").textContent = t(pulse ? "validFor" : "holdFor");
+        const inverse = get(".inverse").checked;
+        get("small").textContent = event
+          ? t(inverse ? "eventInverse" : "eventHelp")
+          : [
+              inverse ? t("inverseHelp") : "",
+              t(pulse ? "pulseHelp" : "levelHelp"),
+            ]
+              .filter(Boolean)
+              .join(" ");
+      }
+      get(".inverse").onchange = () => update(false);
+      source.oninput = () => update(source.value.startsWith("event."));
+      mode.onchange = () => update(true);
+      if (saved) get(".delete-rule").onclick = () => box.remove();
+      get(".undo-rule").onclick = () => collapse(true);
+      get(".done-rule").onclick = () => {
+        for (const field of box.querySelectorAll("input,select"))
+          if (!field.reportValidity()) return;
+        saved = box.readRule();
+        collapse(true);
+      };
+      update(false);
+      source.focus();
+    }
+    if (saved) collapse();
+    else expand();
   }
   $("#add-rule").onclick = () => addRule();
   for (const rule of control.blocks) addRule(rule);
@@ -340,17 +382,7 @@ function edit(entry) {
       disabled: !!row.disabled,
       autocloseDisabled: !!row.autocloseDisabled,
       duration: Number(row.duration),
-      blocks: [...form.querySelectorAll(".rule")].map((box) => {
-        const val = (k) => box.querySelector("." + k).value;
-        return {
-          id: val("source").trim(),
-          mode: val("mode"),
-          value: val("value") || "on",
-          seconds: Number(val("seconds")),
-          autoOnly: box.querySelector(".only").checked,
-          inversed: box.querySelector(".inverse").checked,
-        };
-      }),
+      blocks: [...form.querySelectorAll(".rule")].map(box => box.readRule()),
       notify: list("notify"),
       geo: [...form.querySelectorAll("[data-geo]")]
         .filter((el) => el.value !== "none")
