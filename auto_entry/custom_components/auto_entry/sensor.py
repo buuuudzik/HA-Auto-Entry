@@ -59,11 +59,17 @@ class EntrySensor(SensorEntity):
             "autoclose_at": "mdi:clock-end",
         }.get(row["kind"], ICONS[row["type"]])
         available = connected and row["value"] != "unavailable"
+        attrs = {"auto_entry": True}
+        if available and row.get("geoWait"):
+            attrs["geo_wait"] = row["geoWait"]
+            attrs["entrance"] = row["name"]
         if (
             getattr(self, "_value", None) == row["value"]
             and self.available == available
+            and self._attr_extra_state_attributes == attrs
         ):
             return
+        self._attr_extra_state_attributes = attrs
         self._value = row["value"]
         self._attr_native_value = self._value if available else None
         if row["kind"] == "autoclose_at" and self._attr_native_value:

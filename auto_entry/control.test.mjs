@@ -836,3 +836,12 @@ test("HA calendar handles quarter boundaries and Warsaw daylight saving changes"
   assert.deepEqual(ranges(checkedWeek(week)[0]),[{action:"OPENED",start:32,end:34}]);
   assert.throws(()=>checkedWeek(Array(7).fill("C".repeat(96))));
 });
+
+test("unreliable vehicle cancels queued departure even after the level cleared", () => {
+  const {event,calls}=vehicleScenario(false);
+  event(1,"departure");
+  event(2,null);
+  assert.equal(event(3,"unreliable").departureAt,undefined);
+  event(16,null);
+  assert.deepEqual(calls,[]);
+});

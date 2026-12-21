@@ -80,6 +80,7 @@ export function createRuntime({ ha, file }) {
       if (r.type === "gate") add("percent_closed", r.percent);
       add("error", r.error);
       add("info", r.info);
+      if (r.geoWait) entities.at(-1).geoWait = r.geoWait;
       add("autoclose_at", r.autoAt ? new Date(r.autoAt).toISOString() : null);
     }
     const settings = [];
@@ -405,7 +406,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.3.4" &&
+          (await ha.call("auto_entry/status")).version === "0.3.5" &&
           subscriptions.size > 0
         );
       } catch {

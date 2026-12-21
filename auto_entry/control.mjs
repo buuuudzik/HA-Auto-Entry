@@ -210,6 +210,7 @@ export function controller(ha, log = () => {}) {
       close = false,
       missing = false;
     const gate = e.type === "gate";
+    const levelClose = [];
     let vehicleHold = false, otherHolder = false, geoBusy = false;
     m.seen ??= new Map();
     for (const g of c.geo) {
@@ -238,16 +239,19 @@ export function controller(ha, log = () => {}) {
       if (paused) continue;
       if (!vehicle || (!event && gate && !g.rules)) {
         open ||= !g.disabled && active(a) && !m.ignored.has(g.id);
-        close ||= active(b) && !m.ignored.has(closeId(g.id));
+        if (active(b) && !m.ignored.has(closeId(g.id))) {
+          close = true;
+          levelClose.push(g.id);
+        }
         continue;
       }
       if (event && last != null && token !== last) m.ignored.delete(g.id);
       if (m.ignored.has(g.id)) continue;
       // Never infer an unlock from a generic gate OPEN or a restored HA snapshot.
       if (!event || attributes.geo_trigger !== true || !m.seen.has(g.id)) continue;
-      if (event.kind === "vacant") {
+      if (["vacant","unreliable"].includes(event.kind)) {
         if (m.trip?.source === g.id && m.trip.vehicle === event.vehicle) {
-          log(e.id, "GeoTrigger.cancel", { action:m.trip.action, reason:"vacant" });
+          log(e.id, "GeoTrigger.cancel", { action:m.trip.action, reason:event.kind });
           m.trip = null;
         }
         if (gate && active(a) && event.otherOpen && !g.disabled) otherHolder = true;
@@ -283,7 +287,7 @@ export function controller(ha, log = () => {}) {
         if (event.kind === "arrival" || event.kind === "D") m.trip = null;
         continue;
       }
-      m.trip = { action, source: g.id, vehicle: event.vehicle, kind: event.kind, due: now + wait * 1000,
+      m.trip = { action, time:event.time, source: g.id, vehicle: event.vehicle, kind: event.kind, due: now + wait * 1000,
         expires: now + (action === "open" ? 5000 : (wait + 60) * 1000) };
       m.closeSince = null;
       m.stoppedRequest = null;
@@ -729,6 +733,14 @@ export function controller(ha, log = () => {}) {
     if (snapshot !== m.snapshot) {
       m.snapshot = snapshot;
       log(e.id, "status", status);
+    }
+    // Publish only pending intentions. Clearing one does not prove physical execution.
+    if (m.trip) {
+      const {source,time,action,vehicle,due,expires} = m.trip;
+      r.geoWait = [{source,time,action,vehicle,due,expires}];
+    } else if (levelClose.length && !m.closeSent && !secured && !m.stoppedRequest &&
+               !open && !r.disabled && !paused) {
+      r.geoWait = levelClose.map(source=>({source,action:"close"}));
     }
     r.actions = actions;
     m.reserve = reserve;
