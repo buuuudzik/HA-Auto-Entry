@@ -60,6 +60,10 @@ export const cardCss = `
 .ae .gear:hover svg{transform:rotate(50deg)}
 .ae .actions button[data-preferred]{background:#007769;color:#fff}
 .ae .actions button[data-action=stop][data-preferred]{background:#ffead6;color:#99400b}
+.ae .snooze{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:650;border-radius:12px;background:#fff0d4;color:#754407;padding:5px 8px 5px 12px}
+.ae .snooze span{display:flex;align-items:center;gap:6px;min-height:32px}
+.ae button[data-pause]{font-size:13px;font-weight:650;border-radius:10px;min-height:36px;padding:7px 12px;background:var(--tint);width:100%}
+.ae .snooze button[data-pause]{width:auto;color:#754407;background:#fff}
 .ae button:disabled{opacity:.52;cursor:default}
 .ae button:enabled:hover{filter:brightness(.93);transform:translateY(-1px)}
 .ae button:enabled:active{transform:scale(.965)}
@@ -313,6 +317,16 @@ export async function execute(hass, btn) {
     action: btn.dataset.action,
   });
 }
+function pauseControl(r, t, editable) {
+  if (r.duration == null) return "";
+  const until = r.pauseUntil && new Date(r.pauseUntil).toLocaleTimeString([], {
+    hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit",
+  });
+  const button = editable && (!r.disabled || until)
+    ? `<button type="button" data-entry="${esc(r.id)}" data-pause="${!until}">${until ? t("resumeNow") : icon("pause") + t("pauseHour")}</button>`
+    : "";
+  return until ? `<div class="snooze" role="status"><span>${icon("pause")}${t("pauseUntil")} ${until}</span>${button}</div>` : button;
+}
 function controls(r, t) {
   if (r.duration == null) return "";
   const gate = r.type === "gate";
@@ -343,7 +357,7 @@ function controls(r, t) {
     : null;
   const duration =
     r.duration % 60 === 0 ? r.duration / 60 + " min" : r.duration + " s";
-  const idle = r.autocloseDisabled || r.autoBlocked || r.disabled || r.blocked;
+  const idle = r.pauseUntil || r.autocloseDisabled || r.autoBlocked || r.disabled || r.blocked;
   const d = r.detection;
   const paused = d?.timer === "paused";
   const badge =
@@ -363,7 +377,7 @@ function controls(r, t) {
   ${r.blocked === "held" ? `<span class="tag motion">${icon("pin")}GeoTrigger</span>` : ""}</div>
   ${r.error && r.error !== "OK" ? `<div class="note alert">${icon("alert")}${esc(r.error)}</div>` : ""}
   ${reason ? `<div class="note">${icon(paused ? "pause" : "restart")}${reason}</div>` : ""}
-  ${info && !(reason && ["autoBlocked", "obstacle"].some((k) => info === t(k))) && info !== t(r.state) && info !== t("autoOff") && info !== t("scheduled") ? `<div class="note">${icon("info")}${esc(info)}</div>` : ""}
+  ${info && !r.pauseUntil && !(reason && ["autoBlocked", "obstacle"].some((k) => info === t(k))) && info !== t(r.state) && info !== t("autoOff") && info !== t("scheduled") ? `<div class="note">${icon("info")}${esc(info)}</div>` : ""}
   ${r.blockers?.length ? `<small>${esc(r.blockers.join(", "))}</small>` : ""}
   <div class="actions">${(gate ? ["open", "stop", "close"] : ["close", "open"])
     .map((a) => {
@@ -373,7 +387,7 @@ function controls(r, t) {
     })
     .join("")}</div>`;
 }
-export function card(r, t, admin = false) {
+export function card(r, t, admin = false, editable = admin) {
   const gate = r.type === "gate",
     safe = r.closed && (gate || r.lock === "locked") && !r.moving;
   const working =
@@ -406,6 +420,7 @@ export function card(r, t, admin = false) {
  ${gate ? `<b>${t("percent")} · ${r.percent == null ? "—" : r.percent + "%"}</b>` : `<b>${hideLock ? "" : icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>
  ${gate ? `<div class="bar"><div data-hinge="${esc(r.id || r.type)}-bar" style="transform:scaleX(${(r.percent ?? 0) / 100})"></div></div>` : ""}
  ${controls(r, t)}
+ ${pauseControl(r, t, editable)}
  ${r.feedback ? `<div role="status" class="note ${r.feedback.failure ? "alert" : ""}">${icon(r.feedback.failure ? "alert" : "info")}${["waitingLock", "noLock", "noUnlock"].includes(r.feedback.message) ? esc(t("sent")) + " · " : ""}${esc(t(r.feedback.message))}</div>` : ""}</div>`;
 }
 class AutoEntry extends HTMLElement {
@@ -416,7 +431,17 @@ class AutoEntry extends HTMLElement {
     this.shadowRoot.addEventListener("click", async (event) => {
       const btn = event.target.closest("button");
       if (!btn || btn.disabled) return;
-      if (btn.dataset.settings) {
+      if (btn.dataset.pause) {
+        const entry = btn.dataset.entry;
+        btn.disabled = true;
+        try {
+          await this.h.callWS({ type: "auto_entry/preferences", entry, pause: btn.dataset.pause === "true" });
+        } catch {
+          btn.disabled = false;
+          this.feedback.set(entry, { message: "error", failure: true, deadline: Date.now() + 5000 });
+          this.render();
+        }
+      } else if (btn.dataset.settings) {
         await this.openSettings(btn.dataset.settings);
       } else if (btn.dataset.action) {
         const { entry, action } = btn.dataset;
@@ -708,7 +733,7 @@ class AutoEntry extends HTMLElement {
                 return card({ ...r, autoAt, feedback }, t, admin);
               })
               .join("")
-      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.2 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
+      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.3 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
     );
   }
   getCardSize() {

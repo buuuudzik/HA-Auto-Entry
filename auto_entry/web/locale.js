@@ -8,6 +8,10 @@ export const languages = {
   pt: "Português",
 };
 const strings = {
+  pauseHour: "Pause automation · 1 h|Wstrzymaj automatykę · 1 godz.|Automatik pausieren · 1 Std.|Pausar automatización · 1 h|Suspendre les automatismes · 1 h|Sospendi automazione · 1 h|Pausar automação · 1 h",
+  automationPaused: "Automation paused|Automatyka wstrzymana|Automatik pausiert|Automatización en pausa|Automatismes suspendus|Automazione sospesa|Automação em pausa",
+  resumeNow: "Resume|Wznów|Fortsetzen|Reanudar|Reprendre|Riprendi|Retomar",
+  pauseUntil: "Paused until|Pauza do|Pause bis|Pausa hasta|Pause jusqu’à|Pausa fino alle|Pausa até",
   lit: "On|Wł.|An|Encendida|Allumé|Accesa|Ligada",
   detected: "Motion detected|Wykryto ruch|Bewegung erkannt|Movimiento detectado|Mouvement détecté|Movimento rilevato|Movimento detetado",
   pauseTimer: "Countdown paused until the signal clears|Odliczanie wstrzymane do ustania sygnału|Countdown pausiert bis zum Signalende|Cuenta pausada hasta que cese la señal|Décompte suspendu jusqu’à la fin du signal|Conto sospeso fino alla fine del segnale|Contagem suspensa até ao fim do sinal",
@@ -138,7 +142,7 @@ const strings = {
   trip_passed: "Passing without entering|Przejazd obok domu|Vorbeifahrt|Paso de largo|Passage sans entrer|Passaggio senza ingresso|Passagem sem entrada",
   trip_delay: "Departure close delay (s)|Opóźnienie zamknięcia po wyjeździe (s)|Schließverzögerung bei Abfahrt (s)|Retardo de cierre al salir (s)|Délai de fermeture au départ (s)|Ritardo chiusura in uscita (s)|Atraso do fecho ao sair (s)",
   tripWaiting: "Waiting after departure|Oczekiwanie po wyjeździe|Warten nach Abfahrt|Espera tras la salida|Attente après départ|Attesa dopo la partenza|Espera após a saída",
-  tripHelp: "A new open request cancels pending closure. A place includes every linked car.|Wymaga GeoTrigger 0.8.2 i aktualnej integracji. Miejsce obejmuje wszystkie przypisane auta. Nowe otwarcie anuluje oczekujące zamknięcie. „Zamknij” blokuje wszystkie otwarcia.|Öffnen bricht das geplante Schließen ab. Ein Ort umfasst alle zugeordneten Autos.|Abrir cancela el cierre pendiente. El lugar incluye todos los coches vinculados.|Une ouverture annule la fermeture prévue. Le lieu inclut tous les véhicules associés.|L’apertura annulla la chiusura in attesa. Il luogo include tutte le auto associate.|Abrir cancela o fecho pendente. O local inclui todos os carros associados.",
+  tripHelp: "A new open request cancels pending closure. A place includes every linked car.|Wymaga GeoTrigger 0.8.3 i aktualnej integracji. Miejsce obejmuje wszystkie przypisane auta. Nowe otwarcie anuluje oczekujące zamknięcie. „Zamknij” blokuje wszystkie otwarcia.|Öffnen bricht das geplante Schließen ab. Ein Ort umfasst alle zugeordneten Autos.|Abrir cancela el cierre pendiente. El lugar incluye todos los coches vinculados.|Une ouverture annule la fermeture prévue. Le lieu inclut tous les véhicules associés.|L’apertura annulla la chiusura in attesa. Il luogo include tutte le auto associate.|Abrir cancela o fecho pendente. O local inclui todos os carros associados.",
   geoCar: "Car|Samochód|Auto|Coche|Voiture|Auto|Automóvel",
   geoTracker: "Tracker|Lokalizator|Tracker|Localizador|Traceur|Localizzatore|Localizador",
   geoPlace: "All devices at this place|Wszystkie urządzenia przypisane do miejsca|Alle Geräte dieses Orts|Todos los dispositivos del lugar|Tous les appareils de ce lieu|Tutti i dispositivi del luogo|Todos os dispositivos do local",

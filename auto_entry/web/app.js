@@ -128,10 +128,21 @@ function list() {
       (empty ? demo() : data.statuses)
         .map(
           (r, i) =>
-            `<article>${card(r, t)}${empty ? "" : `<footer><small>${t(r.type)}</small><button data-index="${i}">${icon("edit")}${t("edit")}</button></footer>`}</article>`,
+            `<article>${card(r, t, false, !empty && data.connected)}${empty ? "" : `<footer><small>${t(r.type)}</small><button data-index="${i}">${icon("edit")}${t("edit")}</button></footer>`}</article>`,
         )
         .join(""),
   );
+  for (const btn of document.querySelectorAll("[data-pause]"))
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        await request("pause", "POST", {entry: btn.dataset.entry, pause: btn.dataset.pause === "true"});
+        await poll();
+      } catch (err) {
+        btn.disabled = false;
+        warn(err);
+      }
+    };
   for (const btn of document.querySelectorAll("[data-action]"))
     btn.onclick = async () => {
       try {

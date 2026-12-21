@@ -777,3 +777,28 @@ test("a new car event resets autoclose even without a level change", () => {
   step(10,unlocked);
   assert.deepEqual(calls,["lock"]);
 });
+
+test("pause preserves manual controls, drops held requests and restarts full delay", () => {
+  const {step, request, calls} = setup({geo});
+  assert.equal(step(1).autoAt,6000);
+  request(1,"open",true);
+  assert.ok(step(2,{...closed,pauseUntil:3602000}).actions.open);
+  assert.equal(step(3601,{pauseUntil:3602000}).autoAt,null);
+  step(3602,closed);
+  assert.deepEqual(calls,[]);
+  request(1,"open",false);
+  assert.equal(step(3603).autoAt,3608000);
+  step(3608);
+  assert.deepEqual(calls,["close_cover"]);
+});
+test("pause and loss of occupancy both cancel delayed car closing", () => {
+  for (const pause of [true,false]) {
+    const {event,step,calls} = vehicleScenario(false);
+    event(1,"departure");
+    if (pause) step(2,{pauseUntil:5000});
+    else event(2,"vacant");
+    event(3,null,{pauseUntil:pause ? 5000 : 0, moving:true});
+    assert.equal(step(16).departureAt,undefined);
+    assert.deepEqual(calls,[]);
+  }
+});

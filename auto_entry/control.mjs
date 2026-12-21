@@ -192,6 +192,13 @@ export function controller(ha, log = () => {}) {
     r.disabled = !!config.disabled || c.disabled;
     r.autocloseDisabled = c.autocloseDisabled;
     r.duration = c.duration;
+    const paused = r.pauseUntil > now;
+    if (paused) {
+      m.trip = null;
+      m.attempt = null;
+      if (!m.pending?.token) m.pending = null;
+    }
+    m.ignored ??= new Set();
     let open = false,
       close = false,
       missing = false;
@@ -216,13 +223,29 @@ export function controller(ha, log = () => {}) {
         if (active(a) || inactive(a)) m.seen.set(g.id, token);
         else m.seen.delete(g.id);
       }
+      // Do not replay a level that was asserted during the pause.
+      for (const [id, value] of [[g.id, a], [closeId(g.id), b]]) {
+        if (inactive(value)) m.ignored.delete(id);
+        else if (paused && active(value)) m.ignored.add(id);
+      }
+      if (paused) continue;
       if (!vehicle || (!event && gate && !g.rules)) {
-        open ||= !g.disabled && active(a);
-        close ||= active(b);
+        open ||= !g.disabled && active(a) && !m.ignored.has(g.id);
+        close ||= active(b) && !m.ignored.has(closeId(g.id));
         continue;
       }
+      if (event && last != null && token !== last) m.ignored.delete(g.id);
+      if (m.ignored.has(g.id)) continue;
       // Never infer an unlock from a generic gate OPEN or a restored HA snapshot.
       if (!event || attributes.geo_trigger !== true || !m.seen.has(g.id)) continue;
+      if (event.kind === "vacant") {
+        if (m.trip?.source === g.id && m.trip.vehicle === event.vehicle) {
+          log(e.id, "GeoTrigger.cancel", { action:m.trip.action, reason:"vacant" });
+          m.trip = null;
+        }
+        if (gate && active(a) && event.otherOpen && !g.disabled) otherHolder = true;
+        continue;
+      }
       if (event.kind === "inside") {
         if (token !== last && m.trip?.source === g.id &&
             (m.trip.kind === "departure" || m.trip.action === "open")) {
@@ -253,7 +276,7 @@ export function controller(ha, log = () => {}) {
         if (event.kind === "arrival" || event.kind === "D") m.trip = null;
         continue;
       }
-      m.trip = { action, source: g.id, kind: event.kind, due: now + wait * 1000,
+      m.trip = { action, source: g.id, vehicle: event.vehicle, kind: event.kind, due: now + wait * 1000,
         expires: now + (action === "open" ? 5000 : (wait + 60) * 1000) };
       m.closeSince = null;
       m.stoppedRequest = null;
@@ -380,6 +403,7 @@ export function controller(ha, log = () => {}) {
       ? r.moving === false
       : r.lock === "unlocked" || r.lock === "jammed";
     const eligible = !(
+      paused ||
       r.disabled ||
       c.autocloseDisabled ||
       secured ||
@@ -604,6 +628,7 @@ export function controller(ha, log = () => {}) {
     function activity() {
       if (config.disabled) return "systemOff";
       if (c.disabled) return "zoneOff";
+      if (paused) return "automationPaused";
       if (m.pending) return m.pending.action === "open" ? "reopen" : "reclose";
       if (m.stoppedRequest) return "geoStopped";
       if (r.blocked) return r.blocked;

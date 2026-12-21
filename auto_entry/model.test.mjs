@@ -279,3 +279,26 @@ test("widget preferences persist per entry, reject stale writes and preserve out
   assert.deepEqual(door.control.geo, []);
   restored.stop();
 });
+
+test("pause is persisted per entrance independently of settings and expires after one hour", (t) => {
+  t.mock.timers.enable({apis:["Date"], now:10000});
+  let sink;
+  const opts = {file:mkdtempSync(tmpdir()+"/ae-")+"/data",ha:{connect(value){sink=value;}}};
+  let r = createRuntime(opts);
+  r.configure({...config, entries:[e,{...e,id:"second",name:"Second",contact:"binary_sensor.second",lamp:"light.other"}]});
+  sink.snapshot([]);
+  const toggle = (entry,pause) => r.preferences({entry,pause});
+  assert.equal(toggle("front",true).pauseUntil,3610000);
+  r.stop();
+  r = createRuntime(opts);
+  sink.snapshot([]);
+  const times = () => r.panel().statuses.map(x=>x.pauseUntil);
+  assert.deepEqual(times(),[3610000,undefined]);
+  toggle("second",true);
+  toggle("second",false);
+  assert.deepEqual(times(),[3610000,undefined]);
+  t.mock.timers.tick(3600000);
+  sink.snapshot([]);
+  assert.deepEqual(times(),[undefined,undefined]);
+  r.stop();
+});

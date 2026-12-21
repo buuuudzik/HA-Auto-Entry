@@ -156,3 +156,14 @@ test("active motion draws the walking figure and badge only until detection ends
     assert.doesNotMatch(render(row), /class="walker"|Wykryto ruch/);
   }
 });
+
+test("admin can pause and resume each card, others see the deadline", () => {
+  for (const type of ["door","gate"]) {
+    const row = {type,id:type,duration:60};
+    assert.match(card(row,translate("pl"),true),/data-pause="true"/);
+    row.pauseUntil=Date.now()+3600000;
+    assert.match(card(row,translate("pl"),true),/data-pause="false">Wznów/);
+    assert.match(render(row),/Pauza do/);
+    assert.doesNotMatch(render(row),/data-pause=/);
+  }
+});

@@ -176,6 +176,11 @@ export function createApp(
           return response.end(content);
         }
       }
+      if (request.method === "POST" && path === "api/pause") {
+        const { entry, pause } = await body(request);
+        if (typeof pause !== "boolean") throw Error("Invalid pause");
+        return json(response, 200, runtime.preferences({ entry, pause }));
+      }
       if (request.method === "PUT" && path === "api/config") {
         await runtime.configure(await body(request));
         return json(response, 200, runtime.panel());

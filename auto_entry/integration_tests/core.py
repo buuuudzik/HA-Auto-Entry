@@ -81,6 +81,8 @@ async def run(home):
             })
             return await asyncio.wait_for(result, 3)
 
+        assert (await edit_settings("admin", pause=True))["pauseUntil"] > 0
+        assert (await edit_settings("admin", pause=False))["pauseUntil"] is None
         settings = await edit_settings("admin")
         assert settings["duration"] == 60
         changes = {key: settings[key] for key in ("revision", "geo", "disabled", "autocloseDisabled")}

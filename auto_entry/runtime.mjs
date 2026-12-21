@@ -16,6 +16,7 @@ export function createRuntime({ ha, file }) {
   let revision = randomUUID();
   let language = "en";
   let config = { entries: [], language: "auto", widgetsAdminOnly: false },
+    pauses = new Map(),
     learned = {},
     connected = false,
     states = new Map(),
@@ -26,17 +27,22 @@ export function createRuntime({ ha, file }) {
   try {
     const saved = JSON.parse(readFileSync(file, "utf8"));
     config = validate(saved.config);
+    pauses = new Map(Object.entries(saved.pauses ?? {}));
     learned = saved.learned ?? {};
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
   }
-  function save(next = config, times = learned) {
+  function save(next = config, times = learned, deadlines = pauses) {
+    const current = new Map(next.entries
+      .filter(e => deadlines.get(e.id) > Date.now())
+      .map(e => [e.id, deadlines.get(e.id)]));
     writeFileSync(
       file + ".tmp",
-      JSON.stringify({ config: next, learned: times }),
+      JSON.stringify({ config: next, learned: times, pauses: Object.fromEntries(current) }),
       { mode: 0o600 },
     );
     renameSync(file + ".tmp", file);
+    pauses = current;
   }
   function reset() {
     gates.clear();
@@ -124,7 +130,12 @@ export function createRuntime({ ha, file }) {
                 Number.isFinite(time) ? time : undefined,
               )
           : lockState(closed, signal?.state);
+      if (pauses.get(e.id) <= now) {
+        pauses.delete(e.id);
+        log(e.id, "automation.expired");
+      }
       const row = {
+        ...(pauses.has(e.id) ? { pauseUntil: pauses.get(e.id) } : {}),
         id: e.id,
         type: e.type,
         name: e.name,
@@ -264,10 +275,21 @@ export function createRuntime({ ha, file }) {
       refresh();
       return reserved;
     },
-    preferences({ entry, changes }) {
+    preferences({ entry, changes, pause }) {
       const next = structuredClone(config);
       const item = next.entries.find((e) => e.id === entry);
       if (!item) throw Error("Unknown entry");
+      if (pause !== undefined) {
+        if (!connected || typeof pause !== "boolean" || changes !== undefined)
+          throw Error("Invalid pause");
+        const deadlines = new Map(pauses);
+        if (pause) deadlines.set(entry, Date.now() + 3600000);
+        else deadlines.delete(entry);
+        save(config, learned, deadlines);
+        log(entry, pause ? "automation.paused" : "automation.resumed");
+        refresh();
+        return { pauseUntil: pauses.get(entry) ?? null };
+      }
       const c = (item.control ??= defaults());
       const sources = new Set(c.geo.map((g) => g.id));
       for (const id of states.keys())
@@ -378,7 +400,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.3.2" &&
+          (await ha.call("auto_entry/status")).version === "0.3.3" &&
           subscriptions.size > 0
         );
       } catch {

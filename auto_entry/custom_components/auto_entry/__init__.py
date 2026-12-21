@@ -25,7 +25,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.3.2",
+        "version": "0.3.3",
         "connected": result["connected"],
         "statuses": [
             {
@@ -55,6 +55,7 @@ def card_view(result, user):
                         "blocked",
                         "autoBlocked",
                         "failed",
+                        "pauseUntil",
                         "autoAt",
                         "duration",
                         "autocloseDisabled",
@@ -226,6 +227,7 @@ async def async_setup(hass, config):
     @websocket_api.websocket_command({
         vol.Required("type"): "auto_entry/preferences",
         vol.Required("entry"): str,
+        vol.Optional("pause"): bool,
         vol.Optional("changes"): {
             vol.Required("revision"): str,
             vol.Optional("systemDisabled"): bool,
@@ -245,6 +247,8 @@ async def async_setup(hass, config):
             connection.send_error(msg["id"], "unauthorized", "Access denied")
             return
         payload = {"entry": msg["entry"]}
+        if "pause" in msg:
+            payload["pause"] = msg["pause"]
         if "changes" in msg:
             payload["changes"] = msg["changes"]
         try:
