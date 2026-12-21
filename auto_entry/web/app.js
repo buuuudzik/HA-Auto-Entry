@@ -62,6 +62,31 @@ const demo = () => [
     name: t("wicket"),
   },
 ];
+let loadingLogs = false;
+async function showLogs() {
+  if (!$("#logs").open || loadingLogs || !t) return;
+  loadingLogs = true;
+  const output = $("#logs pre");
+  try {
+    const events = await request("logs");
+    const content = events.map(({ time, id, event, ...fields }) => {
+      const date = new Date(time).toLocaleString(document.documentElement.lang);
+      const label = event === "GeoTrigger.unassigned" ? "GeoTrigger · " + t("unassigned") : event;
+      const details = Object.entries(fields)
+        .filter(([, value]) => value != null && (!Array.isArray(value) || value.length))
+        .map(([key, value]) => key + "=" + (typeof value === "object" ? JSON.stringify(value) : value))
+        .join("  ");
+      return date + "  " + id + "  " + label + "\n" + details;
+    }).join("\n\n");
+    if (output.textContent !== content) output.textContent = content;
+  } catch {
+    output.textContent = t("offline");
+  } finally {
+    loadingLogs = false;
+  }
+}
+$("#logs").ontoggle = showLogs;
+setInterval(showLogs, 2000);
 function render() {
   const c = data.config;
   let detected = navigator.language;
@@ -73,6 +98,7 @@ function render() {
   const lang = c.language === "auto" ? detected : c.language;
   document.documentElement.lang = lang;
   t = translate(lang);
+  $("#logs summary").textContent = t("logs");
   $("header").innerHTML =
     `<nav><strong>${icon("gate")} AutoEntry</strong><span class="live ${data.connected ? "online" : ""}">● ${t(data.connected ? "online" : "offline")}</span><button id="switch">${icon(settings ? "gate" : "settings")}${t(settings ? "entries" : "settings")}</button></nav>`;
   $("#switch").onclick = () => {

@@ -151,6 +151,7 @@ export function createApp(
     const path = new URL(request.url, "http://localhost").pathname.slice(1);
     try {
       if (request.method === "GET") {
+        if (path === "api/logs") return json(response, 200, runtime.logs());
         if (path === "api/status") return json(response, 200, runtime.panel());
         if (path === "api/widgets")
           return json(response, 200, {

@@ -280,3 +280,22 @@ code {
 #outputs .times {
   align-items: start;
 }
+
+#logs {
+  max-width: 1140px;
+  margin: 0 auto 24px;
+  padding: 14px 20px;
+  border-radius: 12px;
+  background: white;
+}
+#logs summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#logs pre {
+  max-height: 48vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 13px/1.6 monospace;
+}

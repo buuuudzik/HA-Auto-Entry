@@ -5,7 +5,14 @@ import { Gate, sources, validate, closedState, lockState } from "./model.mjs";
 const signature = (e) =>
   JSON.stringify([e.id, e.contact, e.closedWhen, e.lamp]);
 export function createRuntime({ ha, file }) {
-  const ctrl = controller(ha);
+  const history = [];
+  function log(id, event, details = {}) {
+    const record = { time: new Date().toISOString(), id, event, ...details };
+    history.unshift(record);
+    if (history.length > 300) history.pop();
+    console.info("[AutoEntry]", JSON.stringify(record));
+  }
+  const ctrl = controller(ha, log);
   let revision = randomUUID();
   let language = "en";
   let config = { entries: [], language: "auto", widgetsAdminOnly: false },
@@ -161,6 +168,7 @@ export function createRuntime({ ha, file }) {
       ctrl.reset();
       states = new Map(list.map((s) => [s.entity_id, s]));
       connected = true;
+      log("HA", "connected");
       reset();
       refresh();
     },
@@ -170,6 +178,17 @@ export function createRuntime({ ha, file }) {
         (s?.last_updated && states.get(id)?.last_updated >= s.last_updated)
       )
         return;
+      if (
+        /^sensor\.[a-z0-9_]+_(open|close)_request$/.test(id) &&
+        states.get(id)?.state !== s?.state
+      ) {
+        const pair = id.replace(/_close_request$/, "_open_request");
+        if (!config.entries.some((e) => e.control?.geo.some((g) => g.id === pair)))
+          log("HA", "GeoTrigger.unassigned", {
+            entity: id,
+            state: s?.state ?? "missing",
+          });
+      }
       if (s) states.set(id, s);
       else states.delete(id);
       if (
@@ -188,6 +207,7 @@ export function createRuntime({ ha, file }) {
     },
     connection(ok) {
       if (!ok) {
+        if (connected) log("HA", "disconnected");
         connected = false;
         states.clear();
         ctrl.reset();
@@ -201,7 +221,9 @@ export function createRuntime({ ha, file }) {
   }, 200);
   timer.unref();
   return {
+    logs: () => history.slice(),
     commandFailed({ id }) {
+      log(id, "manual.failed");
       ctrl.commandFailed(id);
       refresh();
     },
@@ -220,6 +242,7 @@ export function createRuntime({ ha, file }) {
       if ((resume || reverse) && !token) throw Error("Missing command token");
       if (resume) {
         const result = ctrl.resume(id, action, target, token);
+        if (!result.waiting) log(id, "manual.resume", { action, target });
         refresh();
         return result;
       }
@@ -229,9 +252,15 @@ export function createRuntime({ ha, file }) {
         !!cmd.reverse !== reverse ||
         !!cmd.cancel !== cancel ||
         cmd.service_data.entity_id !== target
-      )
+      ) {
+        log(id, "manual.blocked", {
+          action,
+          reason: rows.find((r) => r.id === id)?.reasons?.[action] ?? "commandChanged",
+        });
         throw Error("Blocked");
+      }
       const reserved = ctrl.reserve(id, action, token);
+      log(id, "manual.accepted", { action, target, reverse, cancel });
       refresh();
       return reserved;
     },
@@ -283,6 +312,7 @@ export function createRuntime({ ha, file }) {
       const before = new Map(gates);
       revision = randomUUID();
       config = next;
+      log("AutoEntry", "configured", { entries: next.entries.map((e) => e.id) });
       ctrl.prune(config.entries);
       learned = times;
       reset();
@@ -323,7 +353,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.2.5" &&
+          (await ha.call("auto_entry/status")).version === "0.2.6" &&
           subscriptions.size > 0
         );
       } catch {

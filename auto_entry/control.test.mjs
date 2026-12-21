@@ -27,20 +27,20 @@ function setup(opts = {}, door = false) {
     set(geo[i].id.replace("open_request", a + "_request"), String(v));
   for (const i of [0, 1])
     for (const a of ["open", "close"]) request(i, a, false);
-  const calls = [];
+  const calls = [], logs = [];
   const ctrl = controller({
     async call(type, cmd) {
       assert.equal(type, "call_service");
       calls.push(cmd.service);
     },
-  });
+  }, (id, event, details) => logs.push({ id, event, ...details }));
   const config = { language: "pl" };
   function step(sec, overrides = {}) {
     const row = { state: "opened", closed: false, moving: false, ...overrides };
     ctrl.update(e, row, states, sec * 1000, config);
     return row;
   }
-  return { step, calls, set, request, config, e, ctrl };
+  return { step, calls, logs, set, request, config, e, ctrl };
 }
 const closed = { closed: true, state: "closed" };
 test("global and local disable suppress actions, GeoTrigger and timers", () => {
@@ -560,4 +560,18 @@ test("manual gate commands allow repeated direct actions but never guess a pulse
   const row = setup(cycleOpts).step(0, closed);
   assert.equal(row.reasons.stop, "unsafePulse");
   assert.equal(row.reasons.close, "unsafePulse");
+});
+
+test("log GeoTrigger changes and service result without repeating on refresh", async () => {
+  const { step, request, logs } = setup({ geo });
+  step(0, closed);
+  request(0, "open", true);
+  step(1, closed);
+  await Promise.resolve();
+  step(2, closed);
+  assert.equal(logs.filter((l) => l.event === "GeoTrigger").length, 2);
+  assert.deepEqual(logs.filter((l) => l.action).map((l) => l.event), [
+    "command.sent", "command.accepted",
+  ]);
+  assert.equal(logs.find((l) => l.action).target, "cover.drive");
 });

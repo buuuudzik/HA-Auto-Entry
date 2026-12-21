@@ -138,6 +138,8 @@ const strings = {
   reset:
     "Forget cycle|Zapomnij pomiar|Messung löschen|Olvidar ciclo|Oublier la mesure|Elimina misura|Esquecer medição",
 
+  logs: "Event log|Dziennik zdarzeń|Ereignisprotokoll|Registro de eventos|Journal des événements|Registro eventi|Registo de eventos",
+  unassigned: "No source assigned|Brak przypisanego źródła|Keine Quelle zugeordnet|Sin fuente asignada|Aucune source associée|Nessuna sorgente assegnata|Sem fonte atribuída",
   entries: "Entrances|Wejścia|Zugänge|Accesos|Accès|Accessi|Acessos",
   settings:
     "Settings|Ustawienia|Einstellungen|Ajustes|Réglages|Impostazioni|Definições",

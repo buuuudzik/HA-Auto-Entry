@@ -161,7 +161,7 @@ function blocking(rule, source, now, holds, index) {
   );
 }
 
-export function controller(ha) {
+export function controller(ha, log = () => {}) {
   const memory = new Map();
   const call = (data) => ha.call("call_service", data);
   function update(e, r, states, now, config, language, learnedClose, tracker) {
@@ -200,6 +200,16 @@ export function controller(ha) {
       missing ||=
         (!g.disabled && !active(a) && !inactive(a)) ||
         (!active(b) && !inactive(b));
+    }
+    const requests = c.geo.map(({ id, disabled }) => ({
+      id,
+      open: disabled ? "disabled" : (state(id) ?? "missing"),
+      close: state(closeId(id)) ?? "missing",
+    }));
+    const inputs = JSON.stringify(requests);
+    if (inputs !== m.inputs) {
+      m.inputs = inputs;
+      log(e.id, requests.length ? "GeoTrigger" : "GeoTrigger.unassigned", { requests });
     }
     // GeoTrigger can discard a close request while another source holds open.
     // Only a confirmed release of the final holder is a closing edge.
@@ -410,12 +420,23 @@ export function controller(ha) {
       return reserve(action);
     }
     m.resume = resume;
+    function dispatch(cmd, action, source) {
+      const details = { action, source, service: cmd.service, target: cmd.service_data.entity_id };
+      log(e.id, "command.sent", details);
+      const result = call(cmd);
+      result.then(
+        () => log(e.id, "command.accepted", details),
+        () => log(e.id, "command.failed", details),
+      );
+      return result;
+    }
     if (m.pending && !m.pending.token && m.pending.acknowledged) {
       try {
-        const cmd = resume(m.pending.action, c.cycle, undefined);
+        const action = m.pending.action;
+        const cmd = resume(action, c.cycle, undefined);
         if (!cmd.waiting) {
           m.release = false;
-          void call(cmd).catch(() => {
+          void dispatch(cmd, action, "resume").catch(() => {
             m.commandErrorUntil = Date.now() + 30000;
           });
         }
@@ -437,7 +458,7 @@ export function controller(ha) {
             );
       const { reverse, ...physical } = cmd;
       const pending = m.pending;
-      void call(physical)
+      void dispatch(physical, a, auto ? "timer" : "GeoTrigger")
         .then(() => {
           if (reverse && m.pending === pending) pending.acknowledged = true;
         })
@@ -584,6 +605,23 @@ export function controller(ha) {
     if (priority) {
       delete actions.open;
       delete actions.close;
+    }
+    const status = {
+      state: r.state,
+      contact: state(e.contact) ?? "missing",
+      lock: r.lock,
+      info: r.info,
+      error: r.error,
+      blocked: r.blocked,
+      blockers: r.blockers,
+      autoAt: r.autoAt ? new Date(r.autoAt).toISOString() : null,
+      geoOpen: open,
+      geoClose: close,
+    };
+    const snapshot = JSON.stringify(status);
+    if (snapshot !== m.snapshot) {
+      m.snapshot = snapshot;
+      log(e.id, "status", status);
     }
     r.actions = actions;
     m.reserve = reserve;

@@ -112,6 +112,14 @@ test("publish without events, persist config, disconnect", (t) => {
   ]);
   const change = (entity_id, state) =>
     sink.event({ data: { entity_id, new_state: { state } } });
+  assert.ok(r.logs().some((item) => item.event === "GeoTrigger.unassigned"));
+  const request = "sensor.car_tesla_place_dom_open_request";
+  change(request, "true");
+  assert.equal(r.logs()[0].entity, request);
+  const count = r.logs().length;
+  change(request, "true");
+  t.mock.timers.tick(200);
+  assert.equal(r.logs().length, count);
   change(e.lamp, "on");
   change(e.contact, "off");
   t.mock.timers.tick(1000);
