@@ -1,3 +1,4 @@
+import { setupJourneys, readSource } from "./journey.js";
 import { paint, execute, card, cardCss, icon, esc } from "./widget.js";
 import { languages, translate } from "./locale.js";
 const $ = (q) => document.querySelector(q),
@@ -292,8 +293,14 @@ function edit(entry) {
   }
   $("#add-rule").onclick = () => addRule();
   for (const rule of control.blocks) addRule(rule);
+  let lastGate;
   function change() {
     const gate = form.elements.type.value === "gate";
+    if (lastGate !== gate) {
+      for (const section of form.querySelectorAll(".journey")) section.remove();
+      setupJourneys(form, gate === (e.type === "gate") ? control.geo : [], gate, t);
+      lastGate = gate;
+    }
     $("#gate").hidden = $("#gate").disabled = !gate;
     $("#outputs").hidden = $("#outputs").disabled = !gate;
     $("#lock").hidden = $("#lock").disabled = gate;
@@ -347,7 +354,7 @@ function edit(entry) {
       notify: list("notify"),
       geo: [...form.querySelectorAll("[data-geo]")]
         .filter((el) => el.value !== "none")
-        .map((el) => ({ id: el.dataset.geo, disabled: el.value === "close" })),
+        .map(readSource),
     };
     for (const k of ["cover", "cycle", "open", "close", "stop"])
       if (row[k]) row.control[k] = row[k].trim();

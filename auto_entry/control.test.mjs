@@ -40,7 +40,7 @@ function setup(opts = {}, door = false) {
     ctrl.update(e, row, states, sec * 1000, config);
     return row;
   }
-  return { step, calls, logs, set, request, config, e, ctrl };
+  return { step, calls, logs, set, request, config, e, ctrl, states };
 }
 const closed = { closed: true, state: "closed" };
 test("global and local disable suppress actions, GeoTrigger and timers", () => {
@@ -584,4 +584,114 @@ test("a second active blocking input does not conceal intercom motion", () => {
   assert.equal(step(9).motionDetected, true);
   assert.equal(step(10).motionDetected, undefined);
   assert.equal(step(11).autoBlocked, true);
+});
+
+const carPair = "sensor.car_tesla_place_dom_open_request";
+function vehicleScenario(door, rules, id = carPair, disabled = false) {
+  const mock = setup({ geo:[{ id, disabled, rules }] }, door);
+  let current;
+  const event = (sec, kind, reading, otherOpen = false) => {
+    if (kind) current = { kind, time: sec * 1000, otherOpen };
+    const active = ["D", "arrival"].includes(kind) || otherOpen;
+    mock.states.set(id, { state:String(active), attributes:{ geo_trigger:true, auto_entry:current } });
+    mock.set(id.replace("_open_", "_close_"), String(!!kind && !active));
+    return mock.step(sec, reading);
+  };
+  event(0, null, door ? { ...closed, lock:"locked" } : closed);
+  return { ...mock, event };
+}
+
+test("gate delays departure, cancels on arrival and ignores released parking requests", () => {
+  const { event, calls, step } = vehicleScenario(false);
+  event(1,"D",closed);
+  event(8,"departure");
+  step(22.9);
+  assert.deepEqual(calls, ["open_cover"]);
+  event(22.99,"arrival");
+  step(24);
+  assert.deepEqual(calls, ["open_cover"]);
+  event(28,"parkHome");
+  step(29);
+  assert.deepEqual(calls, ["open_cover","close_cover"]);
+  step(40,closed);
+  event(41,null,closed);
+  assert.equal(calls.length,2);
+});
+test("gate closes at 15 seconds even if departure was brief, unless blocked", () => {
+  const { event, calls, step } = vehicleScenario(false);
+  event(1,"departure");
+  event(2,null);
+  step(15.99);
+  assert.deepEqual(calls,[]);
+  step(16);
+  assert.deepEqual(calls,["close_cover"]);
+});
+test("any car at the place locks on departure and unlocks once only on arrival parking", () => {
+  const { event, calls, step } = vehicleScenario(true,undefined,"sensor.place_dom_open_request");
+  const locked = {...closed,lock:"locked"}, unlocked = {...closed,lock:"unlocked"};
+  event(1,"D",locked);
+  event(6,"P",locked);
+  event(9,"departure",unlocked);
+  step(10,unlocked);
+  event(12,"arrival",locked);
+  event(13,"parkOutside",locked);
+  assert.deepEqual(calls,["lock"]);
+  event(17,"arrival",locked);
+  event(20,"parkHome",locked);
+  step(21,unlocked);
+  assert.equal(step(22,unlocked).autoAt,27000);
+  step(23,locked);
+  assert.deepEqual(calls,["lock","unlock"]);
+});
+test("locks never replay park on startup and ignore untyped car opens", () => {
+  const { states, set, step, calls } = setup({geo:[{id:carPair,disabled:false}]},true);
+  const locked = {...closed,lock:"locked"};
+  states.set(carPair,{state:"false",attributes:{geo_trigger:true,auto_entry:{kind:"parkHome",time:1000}}});
+  set(carPair.replace("_open_", "_close_"),"true");
+  step(1,locked);
+  set(carPair, "true");
+  step(2,locked);
+  assert.deepEqual(calls,[]);
+});
+test("rules allow custom actions and close-only cannot unlock", () => {
+  const locked = {...closed,lock:"locked"};
+  for (const disabled of [true,false]) {
+    const { event, calls } = vehicleScenario(true,{D:"open",parkHome:"none"},carPair,disabled);
+    event(1,"D",locked);
+    event(3,"parkHome",locked);
+    assert.deepEqual(calls, disabled ? [] : ["unlock"]);
+  }
+});
+test("car rule validation and backup", () => {
+  const config = rules => controls({...defaults(),geo:[{id:carPair,disabled:false,rules}]},true);
+  assert.equal(config({delay:27}).geo[0].rules.delay,27);
+  for (const bad of [{delay:-1},{delay:301},{delay:0.5},{arrival:"toggle"},{test:"open"}])
+    assert.throws(()=>config(bad));
+});
+
+test("do not replay a parking event on reconnect or use an old timestamp", () => {
+  const locked = {...closed,lock:"locked"};
+  const {set,states,step,calls}=vehicleScenario(true);
+  set(carPair,"unavailable");
+  step(1,locked);
+  states.set(carPair,{state:"false",attributes:{geo_trigger:true,auto_entry:{kind:"parkHome",time:1000}}});
+  step(2,locked);
+  states.set(carPair,{state:"false",attributes:{geo_trigger:true,auto_entry:{kind:"parkHome",time:2000}}});
+  step(13,locked);
+  assert.deepEqual(calls,[]);
+});
+test("do not pulse a gate mid-opening on a car close or close through a blocker", () => {
+  const {event,step,e,set,calls}=vehicleScenario(false);
+  e.control.blocks=[{...motion,mode:"level", seconds:0}];
+  set(motion.id,"off");
+  step(1);
+  event(2,"departure",{state:"opening",moving:true});
+  step(18,{state:"opening",moving:true});
+  set(motion.id,"on");
+  step(19);
+  set(motion.id,"off");
+  step(20);
+  assert.deepEqual(calls,[]);
+  step(21);
+  assert.deepEqual(calls,["close_cover"]);
 });

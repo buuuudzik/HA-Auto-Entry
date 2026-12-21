@@ -25,7 +25,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.2.9",
+        "version": "0.3.0",
         "connected": result["connected"],
         "statuses": [
             {
@@ -232,7 +232,11 @@ async def async_setup(hass, config):
             vol.Required("disabled"): bool,
             vol.Required("autocloseDisabled"): bool,
             vol.Required("duration"): vol.All(int, vol.Range(min=1, max=86400)),
-            vol.Required("geo"): [{vol.Required("id"): str, vol.Required("disabled"): bool}],
+            vol.Required("geo"): [{
+                vol.Required("id"): str,
+                vol.Required("disabled"): bool,
+                vol.Optional("rules"): dict,
+            }],
         },
     })
     @websocket_api.async_response

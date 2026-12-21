@@ -42,9 +42,11 @@ async function body(request) {
 async function widgetAssets(home) {
   const bundle = await readFile(new URL("web/widget.js", root));
   const locale = await readFile(new URL("web/locale.js", root));
+  const journey = await readFile(new URL("web/journey.js", root));
   const version = createHash("sha256")
     .update(bundle)
     .update(locale)
+    .update(journey)
     .digest("hex")
     .slice(0, 16);
   const directory = join(home, "www", "auto_entry");
@@ -76,6 +78,7 @@ async function widgetAssets(home) {
     assets: [
       ...integration,
       [join(directory, version, "widget.js"), bundle],
+      [join(directory, version, "journey.js"), journey],
       [join(directory, version, "locale.js"), locale],
       [
         join(directory, "version.json"),
@@ -133,6 +136,7 @@ const staticFiles = new Map([
   ["index.html", ["index.html", "text/html"]],
   ["app.js", ["app.js", "text/javascript"]],
   ["locale.js", ["locale.js", "text/javascript"]],
+  ["journey.js", ["journey.js", "text/javascript"]],
   ["widget.js", ["widget.js", "text/javascript"]],
   ["style.css", ["style.css", "text/css"]],
 ]);

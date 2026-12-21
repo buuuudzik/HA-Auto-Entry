@@ -1,3 +1,4 @@
+import { setupJourneys, readSource } from "./journey.js";
 import { translate } from "./locale.js";
 export const esc = (s) =>
   String(s ?? "")
@@ -110,6 +111,12 @@ dialog.options{box-sizing:border-box;width:min(440px,95vw);max-width:95vw;max-he
 .options [role=alert]{color:var(--error-color,#b74018)}
 .options [role]:empty:not(input),.options [hidden]{display:none}
 @media(max-width:390px){.options header,.options footer,.options main{padding-inline:14px}.options .timing{margin-left:0}.options .setting{gap:7px}}
+.options .journey{background:var(--secondary-background-color,#edf5f5);border-radius:12px;padding:0 12px;min-width:0}
+.options .journey summary{cursor:pointer;padding:10px 0;font-size:13px;font-weight:650;color:var(--primary-text-color,#075e55)}
+.options .journey label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;font-size:13px;overflow-wrap:anywhere;border-top:1px solid var(--divider-color,#d7e4e6)}
+.options .journey select,.options .journey input{width:44%;min-width:0;flex:none;font:inherit;padding:8px 4px;background:var(--card-background-color,#fff);color:inherit;border:0;border-radius:8px}
+.options .journey small{display:block;padding:8px 0 12px}
+.options .journey[hidden]{display:none}
 @keyframes aeStride{from{transform:rotate(-30deg)}to{transform:rotate(30deg)}}
 @keyframes aeWalk{from{transform:translateX(-17px)}to{transform:translateX(17px)}}
 .ae .walker{animation:aeWalk 1.8s linear infinite alternate}
@@ -510,6 +517,7 @@ class AutoEntry extends HTMLElement {
       </details><small class="active-warning" hidden>${t("activeHint")}</small>` : ""}</div>`);
     form.insertAdjacentHTML("beforeend", `<footer><div role="alert"></div>
       <div class="actions"><button type="button">${t("cancel")}</button><button type="submit" data-preferred>${t("save")}</button></div></footer>`);
+    setupJourneys(form, prefs.geo, row.type === "gate", t);
     const { delay, unit, enabled, timer } = form.elements;
     function updateOptions() {
       form.querySelector(".hint").hidden = enabled.checked;
@@ -551,7 +559,7 @@ class AutoEntry extends HTMLElement {
         autocloseDisabled: !fields.timer.checked,
         duration: delay.valueAsNumber * Number(unit.value),
         geo: [...form.querySelectorAll("[data-source]")].filter(el => el.value !== "off")
-          .map(el => ({ id: el.dataset.source, disabled: el.value === "close" })),
+          .map(readSource),
       };
       if (system) changes.systemDisabled = !fields.system.checked;
       save.disabled = true;
@@ -700,7 +708,7 @@ class AutoEntry extends HTMLElement {
                 return card({ ...r, autoAt, feedback }, t, admin);
               })
               .join("")
-      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.2.9 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
+      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.0 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
     );
   }
   getCardSize() {

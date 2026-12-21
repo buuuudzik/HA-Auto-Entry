@@ -320,3 +320,10 @@ code {
   font-family: monospace;
   font-weight: 400;
 }
+
+.journey{background:var(--secondary-background-color,#edf5f5);border-radius:12px;padding:0 12px;min-width:0}
+.journey summary{cursor:pointer;padding:10px 0;font-size:13px;font-weight:650;color:var(--primary-text-color,#075e55)}
+.journey label{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;font-size:13px;overflow-wrap:anywhere;border-top:1px solid var(--divider-color,#d7e4e6)}
+.journey select,.journey input{width:44%;min-width:0;flex:none;font:inherit;padding:8px 4px;background:var(--card-background-color,#fff);color:inherit;border:0;border-radius:8px}
+.journey small{display:block;padding:8px 0 12px}
+.journey[hidden]{display:none}
