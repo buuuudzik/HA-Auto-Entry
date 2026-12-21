@@ -44,6 +44,11 @@
       "duration": {
         "name": "Délai (s)"
       }
+    },
+    "select": {
+      "command": {
+        "name": "Commande"
+      }
     }
   }
 }

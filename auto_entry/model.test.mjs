@@ -212,3 +212,20 @@ test("stale editor cannot overwrite HA disable switch, settings survive restart"
   assert.equal(restored.panel().config.disabled, true);
   restored.stop();
 });
+test("position follows repeated changes of direction from the last stop", () => {
+  const g = new Gate({ ...e, control: { cycle: "button.cycle" } });
+  g.update(true, "off", 0);
+  pulse(g, 1000, 4);
+  g.command("stop", 5100);
+  assert.equal(g.update(false, "on", 8000).percent, 60);
+  g.command("close", 8100);
+  assert.equal(g.update(false, "off", 8200).state, "closing");
+  g.update(false, "on", 9200);
+  g.update(false, "off", 10200);
+  g.command("stop", 10210);
+  assert.equal(g.update(false, "off", 13200).percent, 70);
+  assert.equal(g.update(false, "on", 13500).state, "opening");
+  assert.equal(g.update(false, "off", 14500).percent, 60);
+  assert.equal(g.update(null, "off", 14600).state, "unknown");
+  assert.equal(g.update(false, "on", 14700, 14700).state, "moving");
+});

@@ -44,6 +44,11 @@
       "duration": {
         "name": "Ritardo (s)"
       }
+    },
+    "select": {
+      "command": {
+        "name": "Comando"
+      }
     }
   }
 }

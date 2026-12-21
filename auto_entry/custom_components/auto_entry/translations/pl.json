@@ -44,6 +44,11 @@
       "duration": {
         "name": "Czas autozamykania (s)"
       }
+    },
+    "select": {
+      "command": {
+        "name": "Polecenie"
+      }
     }
   }
 }

@@ -133,6 +133,7 @@ export function createRuntime({ ha, file }) {
           config,
           language,
           gates.get(e.id)?.learned.close,
+          gates.get(e.id),
         );
       return row;
     });
@@ -195,13 +196,33 @@ export function createRuntime({ ha, file }) {
       ctrl.commandFailed(id);
       refresh();
     },
-    manual({ id, action, target }) {
+    manual({
+      id,
+      action,
+      target,
+      token,
+      resume,
+      reverse = false,
+      cancel = false,
+    }) {
       if (!connected || !["open", "stop", "close"].includes(action))
         throw Error("Offline");
       refresh();
+      if ((resume || reverse) && !token) throw Error("Missing command token");
+      if (resume) {
+        const result = ctrl.resume(id, action, target, token);
+        refresh();
+        return result;
+      }
       const cmd = rows.find((r) => r.id === id)?.actions?.[action];
-      if (!cmd || cmd.service_data.entity_id !== target) throw Error("Blocked");
-      const reserved = ctrl.reserve(id, action);
+      if (
+        !cmd ||
+        !!cmd.reverse !== reverse ||
+        !!cmd.cancel !== cancel ||
+        cmd.service_data.entity_id !== target
+      )
+        throw Error("Blocked");
+      const reserved = ctrl.reserve(id, action, token);
       refresh();
       return reserved;
     },
@@ -262,8 +283,13 @@ export function createRuntime({ ha, file }) {
             JSON.stringify(g.learned) &&
           JSON.stringify({ ...before.get(id)?.e, control: null }) ===
             JSON.stringify({ ...g.e, control: null })
-        )
-          gates.set(id, before.get(id));
+        ) {
+          const previous = before.get(id);
+          if (previous.e.control?.cycle !== g.e.control?.cycle)
+            previous.nextDirection = null;
+          previous.e = g.e;
+          gates.set(id, previous);
+        }
       refresh();
     },
     panel: () => ({
@@ -288,7 +314,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.2.0" &&
+          (await ha.call("auto_entry/status")).version === "0.2.2" &&
           subscriptions.size > 0
         );
       } catch {

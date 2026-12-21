@@ -68,7 +68,12 @@ if (!installed.cardsCurrent || !installed.integrationCurrent)
 app.close();
 console.log("ready");
 for await (const line of createInterface({ input: process.stdin })) {
-  if (line === "move") {
+  if (line === "cycle") {
+    const next = structuredClone(r.panel().config);
+    delete next.entries[0].control.cover;
+    next.entries[0].control.cycle = "button.cycle";
+    r.configure(next);
+  } else if (line === "move") {
     for (const [entity_id, state] of [
       ["light.gate", "on"],
       ["binary_sensor.limit", "off"],

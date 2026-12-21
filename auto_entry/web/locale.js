@@ -8,12 +8,36 @@ export const languages = {
   pt: "Português",
 };
 const strings = {
+  inverse:
+    "Invert signal|Odwróć sygnał|Signal invertieren|Invertir señal|Inverser le signal|Inverti segnale|Inverter sinal",
+  inverseHelp:
+    "Active when the selected state does not match.|Aktywny, gdy stan jest inny niż wskazany.|Aktiv bei abweichendem Zustand.|Activo si el estado es distinto.|Actif si l’état est différent.|Attivo se lo stato è diverso.|Ativo se o estado for diferente.",
+  eventHelp:
+    "Each event restarts the hold.|Każde zdarzenie blokuje zamykanie na podany czas i rozpoczyna go od nowa.|Jedes Ereignis startet die Sperrzeit neu.|Cada evento reinicia el bloqueo.|Chaque événement relance le blocage.|Ogni evento riavvia il blocco.|Cada evento reinicia o bloqueio.",
+  eventInverse:
+    "Blocked unless an event occurred within the specified time.|Zamykanie jest dozwolone tylko przez podany czas po zdarzeniu.|Schließen nur während der Frist nach dem Ereignis.|Solo permite cerrar durante el plazo tras el evento.|Fermeture autorisée uniquement pendant le délai après l’événement.|Chiusura ammessa solo nell’intervallo dopo l’evento.|Fecho permitido apenas no intervalo após o evento.",
+
+  useCycle:
+    "Use the Open output as Open / Stop / Close|Przenieś styk z „Otwórz” do „Otwórz / Stop / Zamknij”|Öffnen als Schrittimpuls verwenden|Usar Abrir como pulso cíclico|Utiliser Ouvrir comme impulsion cyclique|Usa Apri come impulso ciclico|Usar Abrir como impulso cíclico",
+  cycleOffline:
+    "Cyclic output unavailable|Styk cykliczny jest niedostępny|Schrittimpuls nicht verfügbar|Pulso no disponible|Contact indisponible|Contatto non disponibile|Contacto indisponível",
+  reopen:
+    "Waiting for stop before opening|Czekam na zatrzymanie przed otwarciem|Warten auf Stopp vor dem Öffnen|Esperando parada para abrir|Attente de l’arrêt avant ouverture|Attesa arresto prima di aprire|A aguardar paragem para abrir",
+  reclose:
+    "Waiting for stop before closing|Czekam na zatrzymanie przed zamknięciem|Warten auf Stopp vor dem Schließen|Esperando parada para cerrar|Attente de l’arrêt avant fermeture|Attesa arresto prima di chiudere|A aguardar paragem para fechar",
+  nextOpen:
+    "Next pulse opens the gate|Następny impuls otworzy bramę|Nächster Impuls öffnet|El próximo pulso abre|La prochaine impulsion ouvre|Il prossimo impulso apre|O próximo impulso abre",
+  nextClose:
+    "Next pulse closes the gate|Następny impuls zamknie bramę|Nächster Impuls schließt|El próximo pulso cierra|La prochaine impulsion ferme|Il prossimo impulso chiude|O próximo impulso fecha",
+  geoStopped:
+    "GeoTrigger stopped manually|Żądanie GeoTrigger zatrzymane ręcznie|GeoTrigger manuell gestoppt|GeoTrigger detenido manualmente|GeoTrigger arrêté manuellement|GeoTrigger fermato manualmente|GeoTrigger parado manualmente",
+
   systemOff:
     "System control disabled|Sterowanie wyłączone w całym systemie|Systemsteuerung gesperrt|Control del sistema desactivado|Commande du système désactivée|Controllo sistema disabilitato|Controlo do sistema desativado",
   zoneOff:
     "Zone control disabled|Sterowanie wyłączone w strefie|Zone gesperrt|Zona desactivada|Zone désactivée|Zona disattivata|Zona desativada",
   noOutput:
-    "No close output|Brak wyjścia zamykania|Kein Schließausgang|Sin salida de cierre|Sortie de fermeture absente|Uscita di chiusura assente|Sem saída de fecho",
+    "No close output|Wskaż styk „Impuls cykliczny” lub wyjście „Zamknij”|Kein Schließausgang|Sin salida de cierre|Sortie de fermeture absente|Uscita di chiusura assente|Sem saída de fecho",
   noInput:
     "Check contact or actuator signal|Sprawdź kontaktron i sygnał napędu|Kontakt und Antrieb prüfen|Comprueba contacto y motor|Vérifier le contact et le moteur|Verifica contatto e motore|Verifique contacto e motor",
   lostBlock:
@@ -41,7 +65,7 @@ const strings = {
   validFor:
     "Pulse validity (s)|Ważność impulsu (s)|Impulsdauer (s)|Duración del pulso (s)|Durée de l’impulsion (s)|Durata impulso (s)|Duração do impulso (s)",
   autoOnly:
-    "Only block autoclose|Blokuj tylko autozamykanie|Nur Automatik sperren|Solo cierre automático|Fermeture automatique seulement|Solo chiusura automatica|Apenas fecho automático",
+    "Block automatic closing only (including GeoTrigger)|Blokuj tylko automatyczne zamykanie (także GeoTrigger)|Nur Automatik sperren|Solo cierre automático|Fermeture automatique seulement|Solo chiusura automatica|Apenas fecho automático",
   autoBlocked:
     "Autoclose paused|Autozamykanie wstrzymane|Automatik pausiert|Cierre automático en pausa|Fermeture automatique suspendue|Chiusura automatica sospesa|Fecho automático suspenso",
   levelHelp:
@@ -64,11 +88,11 @@ const strings = {
     "Unlock|Odrygluj|Entriegeln|Desbloquear|Déverrouiller|Sblocca|Destrancar",
   bolt: "Lock|Zarygluj|Verriegeln|Bloquear|Verrouiller|Blocca|Trancar",
   cycleHint:
-    "Select the entity for a single Open / Stop / Close contact.|Wybierz encję wspólnego styku Otwórz / Stop / Zamknij.|Wähle die Entität für den gemeinsamen Kontakt Öffnen / Stopp / Schließen.|Elige la entidad del contacto único Abrir / Parar / Cerrar.|Sélectionnez l’entité du contact unique Ouvrir / Arrêter / Fermer.|Seleziona l’entità del contatto unico Apri / Stop / Chiudi.|Selecione a entidade do contacto único Abrir / Parar / Fechar.",
+    "Select the entity for a single Open / Stop / Close contact.|Wybierz encję wspólnego styku Otwórz / Stop / Zamknij. Osobne wyjście zamykania jest opcjonalne.|Wähle die Entität für den gemeinsamen Kontakt Öffnen / Stopp / Schließen.|Elige la entidad del contacto único Abrir / Parar / Cerrar.|Sélectionnez l’entité du contact unique Ouvrir / Arrêter / Fermer.|Seleziona l’entità del contatto unico Apri / Stop / Chiudi.|Selecione a entidade do contacto único Abrir / Parar / Fechar.",
   cycle:
     "Cyclic pulse|Impuls cykliczny|Schrittimpuls|Impulso cíclico|Impulsion cyclique|Impulso ciclico|Impulso cíclico",
   blocks:
-    "Close blockers|Blokady zamykania|Schließsperren|Bloqueos de cierre|Blocages de fermeture|Blocchi chiusura|Bloqueios de fecho",
+    "Close blockers|Czujki obecności i blokady zamykania|Schließsperren|Bloqueos de cierre|Blocages de fermeture|Blocchi chiusura|Bloqueios de fecho",
   notify:
     "Failure alerts|Powiadomienia o błędzie|Fehlermeldungen|Avisos de error|Alertes d’échec|Avvisi di errore|Alertas de erro",
   held: "GeoTrigger requests open|GeoTrigger żąda otwarcia|GeoTrigger fordert Öffnung|GeoTrigger solicita apertura|Ouverture demandée par GeoTrigger|Apertura richiesta da GeoTrigger|GeoTrigger pede abertura",

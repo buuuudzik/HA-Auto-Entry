@@ -32,24 +32,27 @@ export function controls(raw, gate) {
   }
   if (!Array.isArray(raw.blocks) || raw.blocks.length > 32)
     throw Error("Invalid blockers");
-  c.blocks = raw.blocks.map(({ id, mode, value, seconds, autoOnly }) => {
-    if (
-      typeof id !== "string" ||
-      !/^[a-z][a-z0-9_]*\.[a-z0-9_]+$/.test(id) ||
-      id.length > 255 ||
-      !["level", "pulse"].includes(mode) ||
-      typeof value !== "string" ||
-      !value.trim() ||
-      value.length > 255 ||
-      !Number.isInteger(seconds) ||
-      seconds < (mode === "pulse" ? 1 : 0) ||
-      seconds > 86400 ||
-      typeof autoOnly !== "boolean" ||
-      (id.startsWith("event.") && mode !== "pulse")
-    )
-      throw Error("Invalid blocker");
-    return { id, mode, value: value.trim(), seconds, autoOnly };
-  });
+  c.blocks = raw.blocks.map(
+    ({ id, mode, value, seconds, autoOnly, inversed = false }) => {
+      if (
+        typeof id !== "string" ||
+        !/^[a-z][a-z0-9_]*\.[a-z0-9_]+$/.test(id) ||
+        id.length > 255 ||
+        !["level", "pulse"].includes(mode) ||
+        typeof value !== "string" ||
+        !value.trim() ||
+        value.length > 255 ||
+        !Number.isInteger(seconds) ||
+        seconds < (mode === "pulse" ? 1 : 0) ||
+        seconds > 86400 ||
+        typeof autoOnly !== "boolean" ||
+        typeof inversed !== "boolean" ||
+        (id.startsWith("event.") && mode !== "pulse")
+      )
+        throw Error("Invalid blocker");
+      return { id, mode, value: value.trim(), seconds, autoOnly, inversed };
+    },
+  );
   if (
     !Array.isArray(raw.notify) ||
     raw.notify.length > 32 ||
@@ -102,38 +105,46 @@ function target(e, r, m, action) {
       return service(e.lock, "lock");
     return;
   }
-  if (
-    action === "stop"
-      ? !r.moving
-      : action === "close"
-        ? r.closed || r.moving
-        : r.state === "opened" || r.state === "opening"
-  )
-    return;
+  if (action === "stop" && !r.moving) return;
+  if (action === "open" && ["opening", "opened"].includes(r.state)) return;
+  if (action === "close" && (r.closed || r.state === "closing")) return;
   if (c.cover) return service(c.cover, action + "_cover");
-  if (
-    !c[action] &&
-    action !== "stop" &&
-    (r.moving || (r.closed ? action !== "open" : action !== m.next))
-  )
-    return;
+  // Directional inputs can be used independently of the cyclic contact.
   const id = c[action] || c.cycle;
-  if (id) return service(id, id.startsWith("switch.") ? "turn_on" : "press");
+  if (!id) return;
+  const cmd = service(id, id.startsWith("switch.") ? "turn_on" : "press");
+  if (c[action] || action === "stop") return cmd;
+  if (r.moving) {
+    if (r.state === "moving") return;
+    return { ...cmd, reverse: true };
+  }
+  if ((r.closed ? "open" : m.next) === action) return cmd;
 }
 
 // Pulse age comes from the source, never from polling time or unrelated attribute changes.
 function blocking(rule, source, now, holds, index) {
-  const v = source?.state;
-  if (!v || v === "unknown" || v === "unavailable") return true;
-  const event = rule.id.startsWith("event.");
-  const match =
-    event ||
-    (rule.value === "on" || rule.value === "true"
-      ? active(v)
-      : rule.value === "off" || rule.value === "false"
-        ? inactive(v)
-        : v === rule.value);
+  const raw = source?.state;
+  if (raw == null || raw === "" || raw === "unknown" || raw === "unavailable")
+    return true;
   const duration = rule.seconds * 1000;
+  if (rule.id.startsWith("event.")) {
+    // HA event entities carry their occurrence timestamp in the state.
+    const event = Date.parse(raw);
+    const stamp = Number.isFinite(event)
+      ? event
+      : Date.parse(source.last_changed);
+    if (!Number.isFinite(stamp) || stamp > now) return true;
+    const recent = now - stamp < duration;
+    return rule.inversed ? !recent : recent;
+  }
+  const v = String(raw).toLowerCase(),
+    expected = rule.value.toLowerCase();
+  const matches = ["on", "true"].includes(expected)
+    ? active(v)
+    : ["off", "false"].includes(expected)
+      ? inactive(v)
+      : String(raw) === rule.value;
+  const match = rule.inversed ? !matches : matches;
   if (rule.mode === "level") {
     if (match) {
       holds.set(index, Infinity);
@@ -141,7 +152,7 @@ function blocking(rule, source, now, holds, index) {
     }
     if (holds.get(index) === Infinity) holds.set(index, now + duration);
   } else if (match) {
-    const stamp = Date.parse(event ? v : source.last_changed);
+    const stamp = Date.parse(source.last_changed);
     if (!Number.isFinite(stamp)) return true;
     holds.set(index, Math.max(holds.get(index) ?? 0, stamp + duration));
   }
@@ -151,7 +162,7 @@ function blocking(rule, source, now, holds, index) {
 export function controller(ha) {
   const memory = new Map();
   const call = (data) => ha.call("call_service", data);
-  function update(e, r, states, now, config, language, learnedClose) {
+  function update(e, r, states, now, config, language, learnedClose, tracker) {
     const c = e.control ?? defaults();
     // Adjusting the timer must not replay a held GeoTrigger request.
     const key = JSON.stringify([
@@ -159,7 +170,17 @@ export function controller(ha) {
       !!config.disabled,
     ]);
     let m = memory.get(e.id);
-    if (m?.key !== key) memory.set(e.id, (m = { key }));
+    if (m?.key !== key) {
+      // Changing a switch does not erase the last observed travel direction.
+      const next =
+        tracker?.nextDirection === "closing"
+          ? "close"
+          : tracker?.nextDirection === "opening"
+            ? "open"
+            : null;
+      m = { key, next };
+      memory.set(e.id, m);
+    }
     if (m.duration !== c.duration) m.at = null;
     m.duration = c.duration;
     const state = (id) => states.get(id)?.state;
@@ -178,6 +199,17 @@ export function controller(ha) {
         (!g.disabled && !active(a) && !inactive(a)) ||
         (!active(b) && !inactive(b));
     }
+    // GeoTrigger can discard a close request while another source holds open.
+    // Only a confirmed release of the final holder is a closing edge.
+    if (r.disabled || missing || open || r.state === "unknown")
+      m.release = false;
+    else if (m.held && !m.stoppedRequest) m.release = true;
+    m.held = open && !r.disabled && !missing && r.state !== "unknown";
+    if (r.closed && (e.type === "gate" ? !r.moving : r.lock === "locked"))
+      m.release = false;
+    close = close || m.release;
+    const priority = open ? "open" : close ? "close" : null;
+    if (m.stoppedRequest !== priority) m.stoppedRequest = null;
     m.holds ??= new Map();
     const blockers = c.blocks.filter((rule, index) =>
       blocking(rule, states.get(rule.id), now, m.holds, index),
@@ -201,6 +233,30 @@ export function controller(ha) {
     else if (r.moving)
       m.next =
         r.state === "opening" ? "close" : r.state === "closing" ? "open" : null;
+    if (m.pending) {
+      const p = m.pending;
+      if (!r.moving) p.stopped = true;
+      const expired = now >= p.expires;
+      if (
+        (priority && priority !== p.action) ||
+        expired ||
+        r.disabled ||
+        r.state === "unknown" ||
+        r.state === "moving" ||
+        (r.moving && p.stopped) ||
+        (p.action === "close" &&
+          (r.blocked || r.closed || (!p.token && r.autoBlocked))) ||
+        (!p.token && !(p.action === "open" ? open : close))
+      ) {
+        m.pending = null;
+        if (!p.token && p.action === "close" && r.autoBlocked)
+          m.closeSent = false;
+        if (expired) {
+          m.commandErrorUntil = now + 30000;
+          m.release = false;
+        }
+      }
+    }
     if (
       secured ||
       open ||
@@ -242,6 +298,8 @@ export function controller(ha) {
       c.autocloseDisabled ||
       secured ||
       !stable ||
+      priority ||
+      m.pending ||
       r.autoBlocked ||
       r.blocked ||
       m.attempt ||
@@ -251,22 +309,98 @@ export function controller(ha) {
       m.at = null;
     else m.at ??= now + c.duration * 1000;
     const actions = {};
-    for (const a of ["open", "stop", "close"]) {
-      const cmd = target(e, r, m, a);
-      if (cmd && (a === "stop" ? !(now < m.stopUntil) : !(now < m.cooldown)))
-        actions[a] = cmd;
+    const ready = (cmd) => {
+      const id = cmd.service_data.entity_id;
+      return (
+        state(id) !== "unavailable" &&
+        !(id.startsWith("switch.") && state(id) === "on")
+      );
+    };
+    if (m.pending) {
+      // A second STOP cancels the queued restart without pulsing a stationary gate.
+      actions.stop = {
+        ...service(
+          c.cycle,
+          c.cycle.startsWith("switch.") ? "turn_on" : "press",
+        ),
+        cancel: true,
+      };
+    } else {
+      for (const a of ["open", "stop", "close"]) {
+        const cmd = target(e, r, m, a);
+        if (!cmd || !ready(cmd)) continue;
+        if (
+          a === "stop" || cmd.reverse
+            ? !(now < m.stopUntil)
+            : !(now < m.cooldown)
+        )
+          actions[a] = cmd;
+      }
     }
-    function reserve(a) {
-      if (!actions[a]) throw Error("Action blocked");
+    function reserve(a, token) {
+      const cmd = actions[a];
+      if (!cmd) throw Error("Action blocked");
+      if (a === "stop") {
+        m.stoppedRequest = priority;
+        m.release = false;
+      }
+      if (cmd.cancel) {
+        m.pending = null;
+        m.at = null;
+        return cmd;
+      }
       m.commandErrorUntil = 0;
       m.cooldown = now + 1500;
       m.at = null;
       m.failed = false;
       m.attempt = null;
-      if (actions[a].service_data.entity_id === c.cycle && a !== "stop")
-        m.next = null;
-      if (a === "stop") m.stopUntil = now + 3000;
-      return actions[a];
+      if (cmd.reverse) {
+        m.pending = {
+          token,
+          action: a,
+          after: now + 3000,
+          expires: now + 30000,
+        };
+      }
+      const physical = cmd.reverse ? "stop" : a;
+      tracker?.command(physical, now);
+      if (physical === "stop") m.stopUntil = now + 3000;
+      else if (cmd.service_data.entity_id === c.cycle) m.next = null;
+      return cmd;
+    }
+    function resume(action, id, token) {
+      const p = m.pending;
+      if (!p || p.action !== action || token !== p.token || id !== c.cycle)
+        throw Error("Cancelled");
+      if (r.moving || now < p.after) return { waiting: true };
+      const cmd = target(e, r, m, action);
+      m.pending = null;
+      if (
+        !cmd ||
+        !ready(cmd) ||
+        cmd.reverse ||
+        cmd.service_data.entity_id !== id
+      ) {
+        m.commandErrorUntil = now + 30000;
+        throw Error("Unsafe restart");
+      }
+      actions[action] = cmd;
+      return reserve(action);
+    }
+    m.resume = resume;
+    if (m.pending && !m.pending.token && m.pending.acknowledged) {
+      try {
+        const cmd = resume(m.pending.action, c.cycle, undefined);
+        if (!cmd.waiting) {
+          m.release = false;
+          void call(cmd).catch(() => {
+            m.commandErrorUntil = Date.now() + 30000;
+          });
+        }
+      } catch {
+        m.commandErrorUntil = now + 30000;
+      }
+      if (!m.pending) for (const a of Object.keys(actions)) delete actions[a];
     }
     function send(a, auto = false) {
       const cmd = reserve(a);
@@ -279,20 +413,27 @@ export function controller(ha) {
               30,
               (e.closeSeconds ?? learnedClose ?? (gate ? 60 : 20)) + 10,
             );
-      void call(cmd).catch((err) => {
-        if (auto) fail();
-        else {
-          m.commandErrorUntil = Date.now() + 30000;
-          console.error(err);
-        }
-      });
+      const { reverse, ...physical } = cmd;
+      const pending = m.pending;
+      void call(physical)
+        .then(() => {
+          if (reverse && m.pending === pending) pending.acknowledged = true;
+        })
+        .catch((err) => {
+          if (reverse && m.pending === pending) m.pending = null;
+          if (auto) fail();
+          else {
+            m.commandErrorUntil = Date.now() + 30000;
+            console.error(err);
+          }
+        });
     }
     if (!close || r.disabled || secured || open) m.closeSince = null;
     if (!open || r.disabled) m.openSent = false;
     if (open && secured && !m.secured) m.openSent = false;
     m.secured = secured;
     if (!close || open) m.closeSent = false;
-    if (open && !r.disabled) {
+    if (open && !r.disabled && !m.stoppedRequest) {
       if (r.state === "opened" || r.state === "opening") m.stopped = false;
       if (r.state === "closing" && !m.stopped) m.openSent = false;
       if (
@@ -305,23 +446,22 @@ export function controller(ha) {
         send("open");
         m.openSent = true;
         m.stopped = true;
-      } else if (
-        !m.openSent &&
-        gate &&
-        r.state === "closing" &&
-        c.cycle &&
-        actions.stop &&
-        !m.stopped
-      ) {
-        send("stop");
-        m.stopped = true;
       }
     } else {
       m.stopped = false;
-      if (close && !r.disabled && !secured && !r.blocked && !m.closeSent) {
+      if (
+        close &&
+        !m.stoppedRequest &&
+        !r.disabled &&
+        !secured &&
+        !r.blocked &&
+        !r.autoBlocked &&
+        !m.closeSent
+      ) {
         m.closeSince ??= now;
         if (now - m.closeSince >= 1000 && actions.close) {
           send("close");
+          if (!m.pending) m.release = false;
           m.closeSent = true;
         }
       } else m.closeSince = null;
@@ -341,12 +481,7 @@ export function controller(ha) {
         !state(rule.id) || ["unknown", "unavailable"].includes(state(rule.id)),
     );
     const uncertain =
-      gate &&
-      c.cycle &&
-      !c.close &&
-      !r.moving &&
-      !r.closed &&
-      m.next !== "close";
+      gate && c.cycle && !c.close && !r.moving && !r.closed && !m.next;
     function errorMessage() {
       if (m.failed) return t("failed");
       if (now < m.commandErrorUntil) return t("commandError");
@@ -356,24 +491,52 @@ export function controller(ha) {
       if (lost) return t("lostBlock");
       if (r.disabled) return "OK";
       if (gate && !c.close && !c.cover && !c.cycle) return t("noOutput");
+      if (gate && c.cycle && state(c.cycle) === "unavailable")
+        return t("cycleOffline");
       if (uncertain) return t("uncertain");
       return "OK";
     }
     function activity() {
       if (config.disabled) return "systemOff";
       if (c.disabled) return "zoneOff";
+      if (m.pending) return m.pending.action === "open" ? "reopen" : "reclose";
+      if (m.stoppedRequest) return "geoStopped";
       if (r.blocked) return r.blocked;
       if (r.autoBlocked) return "autoBlocked";
       if (m.attempt) return "waiting";
+      if (
+        gate &&
+        c.cycle &&
+        m.next === "open" &&
+        !r.moving &&
+        !r.closed &&
+        !c.close &&
+        close
+      )
+        return "nextOpen";
+      if (close) return "geoClose";
       if (r.moving || secured) return r.state;
       if (!gate && !r.closed) return "leaf";
-      if (close) return "geoClose";
+      if (gate && c.cycle && !c.close && m.next === "open") return "nextOpen";
       if (m.at) return "scheduled";
+      if (
+        gate &&
+        c.cycle &&
+        m.next === "close" &&
+        !c.open &&
+        r.state !== "opened"
+      )
+        return "nextClose";
       if (c.autocloseDisabled) return "autoOff";
       return r.state;
     }
     r.error = errorMessage();
     r.info = t(activity());
+    // Expose only commands that are still valid for a button or selector.
+    if (priority) {
+      delete actions.open;
+      delete actions.close;
+    }
     r.actions = actions;
     m.reserve = reserve;
   }
@@ -385,9 +548,13 @@ export function controller(ha) {
     },
     commandFailed(id) {
       const m = memory.get(id);
-      if (m) m.commandErrorUntil = Date.now() + 30000;
+      if (m) {
+        m.pending = null;
+        m.commandErrorUntil = Date.now() + 30000;
+      }
     },
     reset: () => memory.clear(),
-    reserve: (id, a) => memory.get(id).reserve(a),
+    reserve: (id, a, token) => memory.get(id).reserve(a, token),
+    resume: (id, a, target, token) => memory.get(id).resume(a, target, token),
   };
 }

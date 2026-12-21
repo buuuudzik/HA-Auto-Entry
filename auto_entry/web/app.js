@@ -176,7 +176,8 @@ function edit(entry) {
  ${entity("contact")}<label>${t("closedWhen")}<select name="closedWhen">${options(Object.fromEntries(["off", "on", "open", "closed", "true", "false", "0", "1"].map((k) => [k, k])), e.closedWhen)}</select></label>
  <fieldset id="gate">${entity("lamp")}<div class="times">${["openSeconds", "closeSeconds"].map((k) => input(k, "number", `min="1" max="3600" step="any" placeholder="${t("auto")}"`)).join("")}</div>
  <small>${t("hint")}</small>${measured?.open ? `<strong>${t("learned")} ↑ ${measured.open.toFixed(1)} s ↓ ${measured.close.toFixed(1)} s</strong><label class="inline"><input type="checkbox" id="reset">${t("reset")}</label>` : ""}</fieldset>
- <fieldset id="outputs"><small>${t("pulse")}</small><div class="times">${["cover", "cycle", "open", "stop", "close"].map((k) => `<label>${t(k)}<input name="${k}" list="${k === "cover" ? "covers" : "pulses"}" value="${esc(control[k])}">${k === "cycle" ? `<small>${t("cycleHint")}</small>` : ""}</label>`).join("")}</div>
+ <fieldset id="outputs"><small>${t("pulse")}</small><div class="times">${["cycle", "cover", "open", "stop", "close"].map((k) => `<label>${t(k)}<input name="${k}" list="${k === "cover" ? "covers" : "pulses"}" value="${esc(control[k])}">${k === "cycle" ? `<small>${t("cycleHint")}</small>` : ""}</label>`).join("")}</div>
+ <button type="button" id="use-cycle" hidden>${icon("gate")}${t("useCycle")}</button>
  <datalist id="covers">${choices(data.entities.filter((id) => id.startsWith("cover.")))}</datalist><datalist id="pulses">${choices(data.entities.filter((id) => /^(button|input_button|switch)\./.test(id) && !id.includes(".auto_entry_")))}</datalist></fieldset>
  <fieldset id="lock">${entity("lock")}</fieldset>
  <fieldset class="automation"><legend>${t("control")}</legend>
@@ -195,7 +196,7 @@ function edit(entry) {
      .join("") || "<small>" + t("missing") + "</small>"
  }
  </fieldset>
- ${entry ? `<code>sensor.auto_entry_${e.id}_status<br>${e.type === "gate" ? "sensor.auto_entry_" + e.id + "_percent_closed<br>" : ""}sensor.auto_entry_${e.id}_error<br>sensor.auto_entry_${e.id}_info<br>sensor.auto_entry_${e.id}_autoclose_at<br>type: custom:auto-entry-zone<br>entry: ${e.id}</code>` : ""}
+ ${entry ? `<code>select.auto_entry_${e.id}_command<br>sensor.auto_entry_${e.id}_status<br>${e.type === "gate" ? "sensor.auto_entry_" + e.id + "_percent_closed<br>" : ""}sensor.auto_entry_${e.id}_error<br>sensor.auto_entry_${e.id}_info<br>sensor.auto_entry_${e.id}_autoclose_at<br>type: custom:auto-entry-zone<br>entry: ${e.id}</code>` : ""}
  <div id="issue" role="alert"></div><div class="buttons">${entry ? `<button id="remove" type="button">${t("remove")}</button>` : ""}<button id="cancel" type="button">${t("cancel")}</button><button class="primary">${t("save")}</button></div></form>`;
   const form = $("form");
   function addRule(
@@ -203,10 +204,11 @@ function edit(entry) {
   ) {
     const box = document.createElement("section");
     box.className = "rule";
-    box.innerHTML = `<label>${t("signal")}<input class="source" required list="all" placeholder="binary_sensor.motion" value="${esc(rule.id)}"></label>
+    box.innerHTML = `<label>${t("signal")}<input class="source" required list="all" placeholder="binary_sensor.motion · event.domofon_motion" value="${esc(rule.id)}"></label>
     <div class="times"><label>${t("mode")}<select class="mode">${options({ level: t("level"), pulse: t("impulse") }, rule.mode)}</select></label>
     <label>${t("activeValue")}<input class="value" required value="${esc(rule.value)}" list="truth"></label></div>
     <label><span></span><input type="number" class="seconds" max="86400" required value="${rule.seconds}"></label>
+    <label class="inline"><input type="checkbox" class="inverse" ${rule.inversed ? "checked" : ""}>${t("inverse")}</label>
     <small></small>
     <label class="inline"><input type="checkbox" class="only" ${rule.autoOnly ? "checked" : ""}>${t("autoOnly")}</label>
     <button type="button">${icon("remove")}${t("remove")}</button>`;
@@ -219,13 +221,27 @@ function edit(entry) {
       if (event) mode.value = "pulse";
       mode.disabled = event;
       get(".value").disabled = event;
+      get(".value").closest("label").hidden = event;
       const pulse = mode.value === "pulse";
       seconds.min = pulse ? 1 : 0;
-      if (reset) seconds.value = seconds.min;
+      if (
+        reset &&
+        (!seconds.value || Number(seconds.value) < Number(seconds.min))
+      )
+        seconds.value = seconds.min;
       get("span").textContent = t(pulse ? "validFor" : "holdFor");
-      get("small").textContent = t(pulse ? "pulseHelp" : "levelHelp");
+      const inverse = get(".inverse").checked;
+      get("small").textContent = event
+        ? t(inverse ? "eventInverse" : "eventHelp")
+        : [
+            inverse ? t("inverseHelp") : "",
+            t(pulse ? "pulseHelp" : "levelHelp"),
+          ]
+            .filter(Boolean)
+            .join(" ");
     }
-    source.onchange = () => update(source.value.startsWith("event."));
+    get(".inverse").onchange = () => update(false);
+    source.oninput = () => update(source.value.startsWith("event."));
     mode.onchange = () => update(true);
     get("button").onclick = () => box.remove();
     update(false);
@@ -238,7 +254,24 @@ function edit(entry) {
     $("#gate").hidden = $("#gate").disabled = !gate;
     $("#outputs").hidden = $("#outputs").disabled = !gate;
     $("#lock").hidden = $("#lock").disabled = gate;
+    syncCycle();
   }
+  function syncCycle() {
+    const val = (k) => form.elements.namedItem(k).value.trim();
+    $("#use-cycle").hidden =
+      !val("open") ||
+      !!val("cover") ||
+      !!val("cycle") ||
+      !!val("close") ||
+      !!val("stop");
+  }
+  $("#outputs").oninput = syncCycle;
+  $("#use-cycle").onclick = () => {
+    form.elements.namedItem("cycle").value =
+      form.elements.namedItem("open").value;
+    form.elements.namedItem("open").value = "";
+    syncCycle();
+  };
   form.onchange = change;
   change();
   $("#cancel").onclick = () => dialog.close();
@@ -265,6 +298,7 @@ function edit(entry) {
           value: val("value") || "on",
           seconds: Number(val("seconds")),
           autoOnly: box.querySelector(".only").checked,
+          inversed: box.querySelector(".inverse").checked,
         };
       }),
       notify: list("notify"),

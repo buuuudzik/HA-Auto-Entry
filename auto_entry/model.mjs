@@ -157,21 +157,61 @@ export class Gate {
       ? (this.e.openSeconds ?? this.learned.open)
       : (this.e.closeSeconds ?? this.learned.close);
   }
+  // A command is only a prediction. Wait for a fresh lamp edge before reporting motion.
+  command(action, now) {
+    if (action === "stop") {
+      if (this.run) this.run.interrupted = true;
+      this.expected = null;
+      this.candidate = null;
+    } else if (
+      this.run &&
+      this.run.direction !== (action === "open" ? "opening" : "closing")
+    ) {
+      // A directional input can reverse a running motor without a quiet interval.
+      // The lamp alone cannot confirm the new direction.
+      this.run.direction = "moving";
+      this.run.interrupted = true;
+      this.candidate = null;
+      this.nextDirection = null;
+    } else if (!this.run) {
+      this.nextDirection = null;
+      this.expected = {
+        direction: action === "open" ? "opening" : "closing",
+        until: now + 5000,
+      };
+    }
+  }
   estimate(end) {
     const run = this.run;
     const seconds = this.duration(run.direction);
-    if (!seconds || run.direction === "moving" || end <= run.start) return null;
+    if (
+      !seconds ||
+      run.origin == null ||
+      run.direction === "moving" ||
+      end <= run.start
+    )
+      return null;
     const delta = (100 * Math.max(0, end - run.start)) / (1000 * seconds);
     // A calculated position alone must never confirm a closed gate.
     return run.direction === "opening"
-      ? Math.min(99, Math.max(0, 100 - delta))
-      : Math.max(1, Math.min(99, delta));
+      ? Math.min(99, Math.max(0, run.origin - delta))
+      : Math.max(1, Math.min(99, run.origin + delta));
   }
   finish() {
-    const { start, last, direction } = this.run;
+    const { start, last, direction, interrupted, origin } = this.run;
+    this.nextDirection =
+      this.e.control?.cycle && !this.closed
+        ? direction === "opening"
+          ? "closing"
+          : direction === "closing"
+            ? "opening"
+            : null
+        : null;
     const elapsed = (last - start) / 1000;
     this.percent = this.closed ? 100 : this.estimate(last);
     if (
+      !interrupted &&
+      origin === 100 &&
       direction === "opening" &&
       !this.closed &&
       elapsed >= 1 &&
@@ -181,6 +221,7 @@ export class Gate {
       this.candidate = !t || elapsed >= t * 0.98 ? elapsed : null;
       if (this.candidate && t) this.percent = 0;
     } else if (
+      !interrupted &&
       direction === "closing" &&
       this.closed &&
       this.candidate &&
@@ -208,6 +249,8 @@ export class Gate {
     const valid = validLamp(lamp);
     if (closed === null || !valid) {
       this.run = null;
+      this.expected = null;
+      this.nextDirection = null;
       this.candidate = null;
       this.hit = null;
       this.closed = null;
@@ -236,10 +279,20 @@ export class Gate {
           this.closed === true ||
           (this.left != null && now - this.left < windowMs)
             ? "opening"
-            : this.percent === 0 || this.candidate
-              ? "closing"
-              : "moving";
-        this.run = { start: at, direction };
+            : this.expected?.until >= now
+              ? this.expected.direction
+              : (this.nextDirection ??
+                (this.percent === 0 || this.candidate ? "closing" : "moving"));
+        const origin =
+          direction === "opening" &&
+          (closed ||
+            this.closed === true ||
+            (this.left != null && now - this.left < windowMs))
+            ? 100
+            : (this.percent ?? (this.candidate ? 0 : null));
+        this.run = { start: at, direction, origin };
+        this.expected = null;
+        this.nextDirection = null;
       }
       this.run.last = at;
     }
@@ -247,7 +300,10 @@ export class Gate {
       if (this.run && this.closed === false) this.hit = now;
       this.percent = 100;
       this.left = null;
-      if (!this.run) this.candidate = null;
+      if (!this.run) {
+        this.candidate = null;
+        this.nextDirection = null;
+      }
     } else if (this.closed === true && !this.run) this.percent = null;
     this.closed = closed;
     this.lamp = lamp;

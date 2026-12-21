@@ -84,6 +84,17 @@ def start_stream(hass, entry):
 
     def reconcile(view):
         rows = view["entities"] + view.get("settings", [])
+        # Build a selector per status row so an older Core never receives an unknown platform.
+        rows += [
+            {
+                **row,
+                "id": "select." + row["device"] + "_command",
+                "kind": "command",
+                "value": row["type"],
+            }
+            for row in view["entities"]
+            if row["kind"] == "status"
+        ]
         wanted = {row["id"] for row in rows}
         owners = {(DOMAIN, row["device"]) for row in rows}
         for item in er.async_entries_for_config_entry(registry, entry.entry_id):

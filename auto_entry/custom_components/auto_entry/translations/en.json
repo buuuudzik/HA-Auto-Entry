@@ -44,6 +44,11 @@
       "duration": {
         "name": "Autoclose delay (s)"
       }
+    },
+    "select": {
+      "command": {
+        "name": "Command"
+      }
     }
   }
 }

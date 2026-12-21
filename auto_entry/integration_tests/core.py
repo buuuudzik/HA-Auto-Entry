@@ -3,6 +3,7 @@
 import asyncio
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 import tempfile
 from homeassistant import auth, bootstrap, config_entries, core, loader, setup
@@ -42,7 +43,7 @@ async def run(home):
         devices = dr.async_get(hass)
         sensors = lambda: er.async_entries_for_config_entry(registry, entry.entry_id)
         owners = lambda: dr.async_entries_for_config_entry(devices, entry.entry_id)
-        await wait_for(lambda: len(sensors()) == 17)
+        await wait_for(lambda: len(sensors()) == 19)
         print([i.entity_id for i in sensors()])
         assert len(owners()) == 3 and all(
             i.device_id and i.unique_id for i in sensors()
@@ -74,6 +75,15 @@ async def run(home):
         assert (
             hass.states.get("sensor.auto_entry_door_info").state
             == "Zone control disabled"
+        )
+        gate_command = "select.auto_entry_drive_command"
+        door_command = "select.auto_entry_door_command"
+        assert hass.states.get(gate_command).state == "idle"
+        assert "stop" in hass.states.get(gate_command).attributes["options"]
+        assert "stop" not in hass.states.get(door_command).attributes["options"]
+        assert (
+            registry.async_get(gate_command).device_id
+            == registry.async_get(request).device_id
         )
         global_switch = "switch.auto_entry_disabled"
         local_switch = "switch.auto_entry_drive_disabled"
@@ -124,6 +134,13 @@ async def run(home):
             await change(switch, "turn_on")
             await wait_for(lambda: hass.states.get(switch).state == "on")
             assert await manual("admin") == "blocked"
+            try:
+                await change(gate_command, "select_option", option="open")
+            except HomeAssistantError:
+                pass
+            else:
+                raise AssertionError("Inhibited gate accepted a select command")
+            assert hass.states.get(gate_command).state == "open_received"
             await change(switch, "turn_off")
             await wait_for(lambda: hass.states.get(switch).state == "off")
         assert not commands
@@ -145,6 +162,25 @@ async def run(home):
         assert reading.attributes["state_class"] == "measurement"
         assert reading.attributes["friendly_name"] == "Drive Gate position"
         assert hass.states.get("sensor.auto_entry_door_status").state == "locked"
+        node.stdin.write(b"cycle\n")
+        await node.stdout.readline()
+        hass.services.async_register("button", "press", fake_cover)
+
+        async def select(action):
+            await hass.services.async_call(
+                "select",
+                "select_option",
+                {"entity_id": gate_command, "option": action},
+                blocking=True,
+                context=core.Context(user_id=users["user"].id),
+            )
+
+        await select("open")
+        assert hass.states.get(gate_command).state == "open_received"
+        cycle_command = (users["user"].id, "button.cycle")
+        assert commands[-1] == cycle_command
+        await select("open_received")
+        assert commands.count(cycle_command) == 1
         node.stdin.write(b"move\n")
         await wait_for(lambda: hass.states.get(request).state == "opening")
         await wait_for(
@@ -153,6 +189,12 @@ async def run(home):
                 and 0 < int(hass.states.get(position).state) < 100
             )
         )
+        reversal = asyncio.create_task(select("close"))
+        await wait_for(lambda: commands.count(cycle_command) == 2)
+        assert hass.states.get(gate_command).state == "close_received"
+        assert not reversal.done()
+        await asyncio.wait_for(reversal, 6)
+        assert commands.count(cycle_command) == 3
         await wait_for(lambda: hass.states.get(request).state == "not_closed")
         assert hass.states.get(position).state == "unavailable"
         auto_switch = "switch.auto_entry_drive_autoclose_disabled"

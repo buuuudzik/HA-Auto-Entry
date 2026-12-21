@@ -44,6 +44,11 @@
       "duration": {
         "name": "Verzögerung (s)"
       }
+    },
+    "select": {
+      "command": {
+        "name": "Befehl"
+      }
     }
   }
 }

@@ -1,6 +1,7 @@
 """AutoEntry devices and dashboard controls."""
 
 import asyncio
+from uuid import uuid4
 
 import aiohttp
 import voluptuous as vol
@@ -12,7 +13,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.config_entries import SOURCE_IMPORT
 from homeassistant.helpers import config_validation as cv
 
-PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.NUMBER]
+PLATFORMS = [Platform.SENSOR, Platform.SWITCH, Platform.NUMBER, Platform.SELECT]
 DOMAIN = "auto_entry"
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
 
@@ -22,7 +23,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.2.0",
+        "version": "0.2.2",
         "connected": result["connected"],
         "statuses": [
             {
@@ -68,8 +69,93 @@ def card_view(result, user):
     }
 
 
+class ActionBlocked(HomeAssistantError):
+    """The device is not ready or the caller lacks access."""
+
+
+async def run_command(hass, entry_id, action, context, user=None, widget=False):
+    """Dispatch both pulses with the caller's context and only after live checks."""
+    session = hass.data[DOMAIN]
+    async with session.get("http://localhost/view") as response:
+        response.raise_for_status()
+        result = await response.json()
+    row = next((r for r in result["statuses"] if r["id"] == entry_id), None)
+    if not row or not result["connected"] or action not in row.get("actions", {}):
+        raise ActionBlocked("Action blocked")
+    cmd = row["actions"][action]
+    target = cmd["service_data"]["entity_id"]
+
+    def permitted():
+        return (
+            user is None
+            or user.is_admin
+            or (
+                not (widget and result["widgetsAdminOnly"])
+                and all(
+                    user.permissions.check_entity(source, POLICY_READ)
+                    for source in row["entities"]
+                )
+                and user.permissions.check_entity(target, POLICY_CONTROL)
+            )
+        )
+
+    if not permitted():
+        raise ActionBlocked("Action blocked")
+    payload = {
+        "id": entry_id,
+        "action": action,
+        "target": target,
+        "token": uuid4().hex,
+        "reverse": cmd.get("reverse", False),
+        "cancel": cmd.get("cancel", False),
+    }
+
+    async def reserve():
+        async with session.post("http://localhost/manual", json=payload) as response:
+            if response.status != 200:
+                raise ActionBlocked("Action blocked")
+            return await response.json()
+
+    if await reserve() != cmd:
+        raise ActionBlocked("Action changed")
+    if cmd.get("cancel"):
+        return
+
+    async def pulse():
+        await hass.services.async_call(
+            cmd["domain"],
+            cmd["service"],
+            cmd["service_data"],
+            blocking=True,
+            context=context,
+        )
+
+    try:
+        await pulse()
+        if cmd.get("reverse"):
+            payload["resume"] = True
+            async with asyncio.timeout(31):
+                while True:
+                    await asyncio.sleep(0.2)
+                    if not permitted():
+                        raise ActionBlocked("Action blocked")
+                    next_cmd = await reserve()
+                    if next_cmd.get("waiting"):
+                        continue
+                    if next_cmd != {k: v for k, v in cmd.items() if k != "reverse"}:
+                        raise ActionBlocked("Action changed")
+                    await pulse()
+                    break
+    except ActionBlocked:
+        raise
+    except (HomeAssistantError, ValueError, TimeoutError):
+        async with session.post("http://localhost/failed", json=payload):
+            pass
+        raise
+
+
 async def async_setup(hass, config):
-    """Register a read-only command using the authenticated user."""
+    """Register status and control commands using the authenticated user."""
     connector = aiohttp.UnixConnector(
         path=hass.config.path(".auto_entry", "cards.sock")
     )
@@ -89,41 +175,17 @@ async def async_setup(hass, config):
     @websocket_api.async_response
     async def command(_hass, connection, msg):
         try:
-            async with session.get("http://localhost/view") as response:
-                response.raise_for_status()
-                result = await response.json()
-            action = msg["action"]
-            view = card_view(result, connection.user)
-            row = next((r for r in view["statuses"] if r["id"] == msg["entry"]), None)
-            if not row or action not in row["actions"]:
-                connection.send_error(msg["id"], "blocked", "Action blocked")
-                return
-            raw = next(r for r in result["statuses"] if r["id"] == row["id"])
-            cmd = raw["actions"][action]
-            payload = {
-                "id": row["id"],
-                "action": action,
-                "target": cmd["service_data"]["entity_id"],
-            }
-            async with session.post(
-                "http://localhost/manual", json=payload
-            ) as response:
-                if response.status != 200 or await response.json() != cmd:
-                    connection.send_error(msg["id"], "blocked", "Action blocked")
-                    return
-            try:
-                await hass.services.async_call(
-                    cmd["domain"],
-                    cmd["service"],
-                    cmd["service_data"],
-                    blocking=True,
-                    context=connection.context(msg),
-                )
-            except (HomeAssistantError, ValueError, TimeoutError):
-                async with session.post("http://localhost/failed", json=payload):
-                    pass
-                raise
+            await run_command(
+                hass,
+                msg["entry"],
+                msg["action"],
+                connection.context(msg),
+                connection.user,
+                widget=True,
+            )
             connection.send_result(msg["id"], {})
+        except ActionBlocked:
+            connection.send_error(msg["id"], "blocked", "Action blocked")
         except (
             aiohttp.ClientError,
             OSError,

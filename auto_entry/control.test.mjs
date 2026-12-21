@@ -203,7 +203,7 @@ test("level blocks indefinitely, lost input stays blocked, clearing starts delay
   step(100007);
   assert.deepEqual(calls, ["close_cover"]);
 });
-test("cycle stop during closing and reopen only after motion stops", () => {
+test("cycle stop during closing and reopen only after motion stops", async () => {
   const { step, calls, request } = setup({
     geo,
     cover: null,
@@ -211,6 +211,7 @@ test("cycle stop during closing and reopen only after motion stops", () => {
   });
   request(0, "open", true);
   step(0, { state: "closing", moving: true });
+  await Promise.resolve();
   step(1, { state: "closing", moving: true });
   assert.deepEqual(calls, ["press"]);
   step(4, { state: "partial" });
@@ -234,7 +235,7 @@ test("info and error distinguish global disable, GeoTrigger hold and missing blo
   assert.equal(row.error, "OK");
   assert.equal(row.autoAt, null);
   request(1, "open", false);
-  assert.equal(step(3).autoAt, 8000);
+  assert.equal(step(3).info, "GeoTrigger żąda zamknięcia");
 });
 test("duration edits do not replay an active GeoTrigger request", () => {
   const { step, e, calls, request } = setup({ geo });
@@ -243,4 +244,263 @@ test("duration edits do not replay an active GeoTrigger request", () => {
   e.control.duration = 30;
   step(5, closed);
   assert.deepEqual(calls, ["open_cover"]);
+});
+test("two cars, release handoff and a new hold inside the closing delay", () => {
+  const { step, calls, request } = setup({ geo, autocloseDisabled: true });
+  request(0, "open", true);
+  step(0, closed);
+  request(1, "open", true);
+  step(3);
+  request(0, "open", false);
+  request(0, "close", true);
+  const held = step(4);
+  assert.equal(held.actions.close, undefined);
+  assert.equal(held.autoAt, null);
+  step(10);
+  request(1, "open", false);
+  step(11);
+  request(1, "open", true);
+  step(11.9);
+  step(13);
+  assert.deepEqual(calls, ["open_cover"]);
+  request(1, "open", false);
+  step(14);
+  step(14.99);
+  assert.deepEqual(calls, ["open_cover"]);
+  step(15);
+  step(30);
+  assert.deepEqual(calls, ["open_cover", "close_cover"]);
+});
+test("last release closes even if GeoTrigger discarded the competing close request", () => {
+  const { step, calls, request } = setup({ geo, autocloseDisabled: true });
+  request(0, "open", true);
+  step(0);
+  request(0, "open", false);
+  step(1);
+  request(1, "open", true);
+  step(1.5);
+  step(2);
+  request(1, "open", false);
+  step(3);
+  step(4);
+  step(8);
+  assert.deepEqual(calls, ["close_cover"]);
+});
+test("missing GeoTrigger data never represents a release", () => {
+  const { step, calls, request } = setup({ geo, autocloseDisabled: true });
+  request(0, "open", true);
+  step(0);
+  request(0, "open", "unavailable");
+  step(1);
+  request(0, "open", false);
+  step(3);
+  step(10);
+  assert.deepEqual(calls, []);
+});
+const cycleOpts = {
+  cycle: "button.cycle",
+  cover: null,
+  autocloseDisabled: true,
+};
+const opening = { moving: true, state: "opening" };
+const partial = { moving: false, state: "partial" };
+test("cycle reversal only after a quiet lamp, one continuation, same caller", () => {
+  const { step, ctrl } = setup(cycleOpts);
+  assert.equal(step(0, opening).actions.close.reverse, true);
+  ctrl.reserve("drive", "close", "caller");
+  step(2, opening);
+  assert.deepEqual(ctrl.resume("drive", "close", "button.cycle", "caller"), {
+    waiting: true,
+  });
+  step(4, opening);
+  assert.deepEqual(ctrl.resume("drive", "close", "button.cycle", "caller"), {
+    waiting: true,
+  });
+  step(5, partial);
+  assert.throws(() => ctrl.resume("drive", "close", "button.cycle", "other"));
+  assert.equal(
+    ctrl.resume("drive", "close", "button.cycle", "caller").service,
+    "press",
+  );
+  assert.throws(() => ctrl.resume("drive", "close", "button.cycle", "caller"));
+});
+test("an opening request cancels a queued manual closing impulse", () => {
+  const { step, ctrl, calls, request } = setup({ ...cycleOpts, geo });
+  step(0, opening);
+  ctrl.reserve("drive", "close", "caller");
+  request(1, "open", true);
+  step(1, opening);
+  step(4, partial);
+  assert.throws(() => ctrl.resume("drive", "close", "button.cycle", "caller"));
+  assert.deepEqual(calls, []);
+});
+test("another car cancels a queued GeoTrigger reversal", () => {
+  const { step, calls, request } = setup({ ...cycleOpts, geo });
+  request(0, "close", true);
+  step(0, opening);
+  step(1, opening);
+  assert.deepEqual(calls, ["press"]);
+  request(1, "open", true);
+  step(2, opening);
+  step(5, partial);
+  assert.deepEqual(calls, ["press"]);
+});
+test("stop, inhibit, lost inputs, beam or timeout invalidate a reversal", () => {
+  for (const why of ["stop", "disabled", "missing", "beam", "timeout"]) {
+    const { step, set, config, ctrl } = setup({
+      ...cycleOpts,
+      blocks: [{ ...motion, mode: "level", autoOnly: false, seconds: 0 }],
+    });
+    set(motion.id, "off");
+    step(0, opening);
+    ctrl.reserve("drive", "close", "user");
+    if (why === "stop") {
+      assert.equal(step(1, opening).actions.stop.cancel, true);
+      ctrl.reserve("drive", "stop", "other");
+    }
+    if (why === "disabled") config.disabled = true;
+    if (why === "missing")
+      step(2, { state: "unknown", moving: null, closed: null });
+    if (why === "beam") {
+      set(motion.id, "on");
+      step(2, opening);
+      set(motion.id, "off");
+    }
+    step(why === "timeout" ? 31 : 4, partial);
+    assert.throws(
+      () => ctrl.resume("drive", "close", "button.cycle", "user"),
+      why,
+    );
+  }
+});
+test("dedicated close takes priority, stop still uses cyclic output", () => {
+  const { step } = setup({ ...cycleOpts, close: "switch.close" });
+  const r = step(0, opening);
+  assert.equal(r.actions.close.service_data.entity_id, "switch.close");
+  assert.equal(r.actions.close.reverse, undefined);
+  assert.equal(r.actions.stop.service_data.entity_id, "button.cycle");
+  assert.equal(r.actions.open, undefined);
+});
+test("active geo close takes priority over a manual open but STOP is available", () => {
+  const { step, request, ctrl, calls } = setup({ ...cycleOpts, geo });
+  request(0, "close", true);
+  assert.equal(step(0, closed).actions.open, undefined);
+  assert.ok(step(1, opening).actions.stop);
+  ctrl.reserve("drive", "stop", "caller");
+  step(5, partial);
+  step(10, partial);
+  assert.deepEqual(calls, []);
+});
+test("manual STOP cancels the queued restart of a GeoTrigger reversal", async () => {
+  const { step, ctrl, calls, request } = setup({ ...cycleOpts, geo });
+  request(0, "open", true);
+  step(0, { state: "closing", moving: true });
+  await Promise.resolve();
+  assert.equal(
+    step(1, { state: "closing", moving: true }).actions.stop.cancel,
+    true,
+  );
+  ctrl.reserve("drive", "stop", "caller");
+  step(4, partial);
+  step(10, partial);
+  assert.deepEqual(calls, ["press"]);
+});
+test("a stop without acknowledgement cannot trigger a delayed automatic restart", async () => {
+  const { step, calls, request } = setup({ ...cycleOpts, geo });
+  request(0, "open", true);
+  step(0, { state: "closing", moving: true });
+  step(4, partial);
+  assert.deepEqual(calls, ["press"]);
+  step(31, partial);
+  await Promise.resolve();
+  step(40, partial);
+  assert.deepEqual(calls, ["press"]);
+});
+const eventRule = {
+  id: "event.domofon_motion",
+  mode: "pulse",
+  value: "on",
+  seconds: 10,
+  autoOnly: true,
+};
+test("an event extends its own validity, then the full zone delay starts", () => {
+  const { step, set, calls } = setup({ blocks: [eventRule] });
+  set(eventRule.id, new Date(0).toISOString());
+  assert.equal(step(8).autoAt, null);
+  set(eventRule.id, new Date(9000).toISOString());
+  assert.equal(step(18.9).autoAt, null);
+  assert.equal(step(19).autoAt, 24000);
+  step(23.9);
+  assert.deepEqual(calls, []);
+  step(24);
+  assert.deepEqual(calls, ["close_cover"]);
+});
+test("inverted events only permit autoclose during a fresh event window", () => {
+  const { step, set } = setup({ blocks: [{ ...eventRule, inversed: true }] });
+  set(eventRule.id, "unavailable");
+  assert.equal(step(0).autoAt, null);
+  set(eventRule.id, new Date(1000).toISOString());
+  assert.equal(step(2).autoAt, 7000);
+  assert.equal(step(11).autoAt, null);
+});
+for (const type of ["gate", "door", "wicket"])
+  test(
+    type +
+      " requires every detector to clear, including inverted input and hold time",
+    () => {
+      const { step, set, e, calls } = setup(
+        {
+          blocks: [
+            eventRule,
+            { ...motion, mode: "level", seconds: 4, inversed: true },
+          ],
+        },
+        type !== "gate",
+      );
+      e.type = type;
+      const row =
+        type === "gate"
+          ? {}
+          : { closed: true, state: "unlocked", lock: "unlocked" };
+      set(motion.id, "false");
+      set(eventRule.id, new Date(0).toISOString());
+      assert.equal(step(0, row).blockers.length, 2);
+      assert.equal(step(12, row).autoAt, null);
+      set(motion.id, "true");
+      assert.equal(step(13, row).autoAt, null);
+      assert.equal(step(16.9, row).autoAt, null);
+      assert.equal(step(17, row).autoAt, 22000);
+      step(22, row);
+      assert.deepEqual(calls, [type === "gate" ? "close_cover" : "lock"]);
+    },
+  );
+test("presence interrupts GeoTrigger closing between the stop and restart", async () => {
+  const { set, request, step, calls } = setup({
+    ...cycleOpts,
+    geo,
+    blocks: [eventRule],
+  });
+  set(eventRule.id, new Date(0).toISOString());
+  request(0, "open", true);
+  step(10, opening);
+  request(0, "open", false);
+  step(11, opening);
+  step(12, opening);
+  assert.deepEqual(calls, ["press"]);
+  await Promise.resolve();
+  set(eventRule.id, new Date(13000).toISOString());
+  step(13, opening);
+  step(16, partial);
+  step(21, partial);
+  assert.deepEqual(calls, ["press"]);
+  step(23, partial);
+  step(24, partial);
+  assert.deepEqual(calls, ["press", "press"]);
+});
+test("inversion is validated and persisted in a backup", () => {
+  const c = { ...defaults(), blocks: [{ ...eventRule, inversed: true }] };
+  assert.equal(controls(c, true).blocks[0].inversed, true);
+  assert.throws(() =>
+    controls({ ...c, blocks: [{ ...eventRule, inversed: "false" }] }, true),
+  );
 });

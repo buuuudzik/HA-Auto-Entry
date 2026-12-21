@@ -54,6 +54,7 @@ async function widgetAssets(home) {
     "config_flow.py",
     "sensor.py",
     "switch.py",
+    "select.py",
     "number.py",
     "setting.py",
     "strings.json",
