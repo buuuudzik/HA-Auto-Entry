@@ -6,6 +6,9 @@ export const esc = (s) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const paths = {
+  minus: "M5 12h14",
+  power: "M12 2v10M6 5a9 9 0 1 0 12 0",
+  car: "M3 11l3-6h12l3 6v7H3zM3 11h18M6 14h2m8 0h2M5 18v2m14-2v2",
   person:
     "M16 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0M6 12l3-4 4-1 3 5h4M13 8l-2 6 5 3 1 5M11 14l-3 6-5 1M2 5h5M1 9h3",
   pause: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M10 9v6m4-6v6",
@@ -67,18 +70,46 @@ export const cardCss = `
 .ae+.ae{border-top:1px solid #879ba733}
 .ae .signal{animation:aePulse 1.4s ease-in-out infinite}
 .ae .working{animation:aeSpin 2s linear infinite}
-dialog.options{box-sizing:border-box;width:min(410px,94vw);max-height:88dvh;overflow:auto;border:0;border-radius:18px;padding:0;background:var(--card-background-color,#fff);color:var(--primary-text-color,#193544);box-shadow:0 12px 50px #102e4044}
-.options::backdrop{background:#102e4066}
-.options label{display:grid;min-width:0;gap:6px;font-weight:600}
-.options .toggle{display:flex;align-items:center;justify-content:space-between}
-.options input[type=checkbox]{appearance:none;cursor:pointer;width:42px;height:24px;padding:3px;background:#819099;border-radius:20px;margin:0}
-.options input:checked{background:#007769}
-.options input[type=checkbox]::before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:white}
-.options input:checked::before{transform:translateX(18px)}
-.options select,.options input[type=number]{width:100%;min-width:0;font:inherit;color:inherit;background:var(--tint);padding:10px;border:0;border-radius:9px}
-.options small{color:var(--muted);font-size:13px}
+dialog.options{box-sizing:border-box;width:min(440px,95vw);max-width:95vw;max-height:92dvh;overflow:hidden;border:0;border-radius:22px;padding:0;background:var(--card-background-color,#fff);color:var(--primary-text-color,#193544);box-shadow:0 20px 70px #102e4055;--line:var(--divider-color,#dce7ea)}
+.options::backdrop{background:#102e405c}
+.options form.ae{padding:0;gap:0;display:flex;flex-direction:column;max-height:92dvh}
+.options header,.options footer{padding:16px 20px;flex:none}
+.options header{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}
+.options header strong{display:block;font-size:18px;line-height:1.25}
+.options header small{font-weight:600}
+.options .emblem{display:grid;place-items:center;flex:none;width:44px;height:44px;background:#d9f6ee;color:#006e60;border-radius:14px}
+.options .emblem svg{width:26px;height:26px}
+.options .gear{margin-left:auto;width:36px;border-radius:50%}
+.options main{overflow:auto;overscroll-behavior:contain;padding:4px 20px 16px}
+.options small,.options summary{color:var(--muted);font-size:12px;line-height:1.45}
+.options small{display:block}
+.options .setting{display:flex;gap:10px;align-items:center;min-height:58px;padding:10px 0}
+.options .setting+.setting{border-top:1px solid var(--line)}
+.options .setting>svg{color:var(--muted);flex:none}
+.options .toggle{cursor:pointer;font-size:15px;font-weight:650}
+.options .toggle input{appearance:none;cursor:pointer;width:44px;height:26px;padding:3px;background:#829099;border-radius:20px;margin:0 0 0 auto;flex:none}
+.options .toggle input:checked{background:#007769}
+.options .toggle input::before{content:"";display:block;width:20px;height:20px;border-radius:50%;background:white;box-shadow:0 1px 3px #0002;transition:transform .16s}
+.options .toggle input:checked::before{transform:translateX(18px)}
+.options .timing{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin:0 0 12px 0}
+.options .timing>span{display:flex;align-items:center;background:var(--tint);border-radius:11px;padding:3px;gap:3px}
+.options .timing button{width:35px;height:35px;background:var(--card-background-color,#fff);border-radius:9px}
+.options .timing input{appearance:textfield;width:57px;border:0;text-align:center;padding:0;font:600 16px system-ui;background:transparent;color:inherit}
+.options input::-webkit-inner-spin-button{appearance:none}
+.options select{font:600 13px system-ui;color:inherit;background:var(--tint);border:1px solid transparent;border-radius:10px;padding:9px 5px}
+.options .sources{border-top:1px solid var(--line);padding-top:16px;margin-top:8px}
+.options .source{min-width:0;flex:1}
+.options .source strong{font-weight:620}
+.options .source+select{max-width:56%}
+.options .source+select:has(option:checked:not([value=off])){color:#006452;background:#daf5ec}
+.options summary{cursor:pointer;padding:7px 0;font-weight:600}
+.options details small{margin:6px 0}
+.options footer{border-top:1px solid var(--line)}
+.options .actions button{font-size:14px}
+.options [role=alert],.options [role=status],.options .hint{color:var(--primary-text-color,#193544);background:var(--tint);border-radius:10px;padding:10px;margin:8px 0;font-size:13px}
 .options [role=alert]{color:var(--error-color,#b74018)}
-.options [role]:empty:not(input){display:none}
+.options [role]:empty:not(input),.options [hidden]{display:none}
+@media(max-width:390px){.options header,.options footer,.options main{padding-inline:14px}.options .timing{margin-left:0}.options .setting{gap:7px}}
 @keyframes aeStride{from{transform:rotate(-30deg)}to{transform:rotate(30deg)}}
 @keyframes aeWalk{from{transform:translateX(-17px)}to{transform:translateX(17px)}}
 .ae .walker{animation:aeWalk 1.8s linear infinite alternate}
@@ -415,9 +446,11 @@ class AutoEntry extends HTMLElement {
     this.editor = dialog;
     dialog.className = "options";
     dialog.innerHTML = `<form class="ae">
-      <div class="headline">${icon("gear")}<strong>${esc(row.name)} · ${t("settings")}</strong>
-      <button class="gear" type="button" aria-label="${t("cancel")}">✕</button></div>
-      <div role="status">…</div></form>`;
+      <header><span class="emblem">${icon(row.type)}</span>
+      <div><small>${t("settings")}</small><strong id="entry-title">${esc(row.name)}</strong></div>
+      <button class="gear" type="button" aria-label="${t("cancel")}">✕</button></header>
+      <main><div role="status">…</div></main></form>`;
+    dialog.setAttribute("aria-labelledby", "entry-title");
     this.shadowRoot.append(dialog);
     dialog.onclose = () => dialog.remove();
     dialog.querySelector("button").onclick = () => dialog.close();
@@ -434,29 +467,78 @@ class AutoEntry extends HTMLElement {
       note.textContent = t(err.code === "unknown_command" ? "missingCommand" : "error");
       return;
     }
-    const toggle = (name, label, active) =>
-      `<label class="toggle">${label}<input type="checkbox" role="switch" name="${name}" ${active ? "checked" : ""}></label>`;
+    const toggle = (name, label, active, symbol) =>
+      `<label class="setting toggle">${icon(symbol)}${label}<input type="checkbox" role="switch" name="${name}" ${active ? "checked" : ""}></label>`;
+    const pretty = (slug) => esc(slug.replaceAll("_", " ").replace(/^./, c => c.toUpperCase()));
     const sources = prefs.sources.map((id) => {
       const pair = prefs.geo.find((g) => g.id === id);
       const mode = !pair ? "off" : pair.disabled ? "close" : "both";
       const names = { off: t("off"), both: t("open") + " + " + t("close"), close: t("close") };
-      return `<label>${esc(id.slice(7, -13))}<select data-source="${esc(id)}">${Object.entries(names)
-        .map(([key, text]) => `<option value="${key}" ${mode === key ? "selected" : ""}>${text}</option>`).join("")}</select></label>`;
+      const source = id.slice(7, -13);
+      const device = /^(car|tracker)_(.+)_place_(.+)$/.exec(source);
+      const group = source.startsWith("place_");
+      const car = device?.[1] === "car";
+      const title = pretty(device ? device[2] : group ? source.slice(6) : source);
+      const subtitle = device ? t(car ? "geoCar" : "geoTracker") + " · " + pretty(device[3])
+        : group ? t("groupDevices") : "";
+      return `<label class="setting" title="${esc(source)}">${icon(car ? "car" : device ? "person" : "pin")}
+        <span class="source"><strong>${title}</strong><small>${subtitle}</small></span>
+        <select data-source="${esc(id)}">${Object.entries(names)
+          .map(([key, text]) => `<option value="${key}" ${mode === key ? "selected" : ""}>${text}</option>`).join("")}</select></label>`;
     });
     const system = this.localName === "auto-entry-system";
+    const scale = prefs.duration % 60 === 0 ? 60 : 1;
     note.textContent = !system && prefs.systemDisabled ? t("systemOff") : "";
-    form.insertAdjacentHTML("beforeend", `
-      ${system ? toggle("system", "AutoEntry", !prefs.systemDisabled) : ""}
-      ${toggle("enabled", t("control"), !prefs.disabled)}
-      <small>${t("zoneHint")}</small>
-      ${toggle("timer", t("autoClose"), !prefs.autocloseDisabled)}
-      <label>${t("duration")}<input type="number" name="seconds" required min="1" max="86400" step="1" value="${prefs.duration}"></label>
-      <strong>GeoTrigger</strong>
-      <small>${t(sources.length ? "geoChoice" : "unassigned")}</small>
-      ${sources.join("")}
-      ${sources.length ? `<small>${t("geoBothHint")} ${t("geoCloseHint")} ${t("activeHint")}</small>` : ""}
-      <div role="alert"></div>
-      <div class="actions"><button type="button">${t("cancel")}</button><button type="submit" data-preferred>${t("save")}</button></div>`);
+    const main = form.querySelector("main");
+    main.insertAdjacentHTML("beforeend", `
+      ${system ? toggle("system", "AutoEntry", !prefs.systemDisabled, "settings") : ""}
+      ${toggle("enabled", t("control"), !prefs.disabled, "power")}
+      ${toggle("timer", t("autoClose"), !prefs.autocloseDisabled, "clock")}
+      <div class="timing"><label for="delay">${t("delayLabel")}</label>
+        <span><button type="button" data-step="-1" aria-label="−">${icon("minus")}</button>
+        <input id="delay" type="number" inputmode="numeric" name="delay" required min="1" max="${86400/scale}" step="1" value="${prefs.duration/scale}">
+        <button type="button" data-step="1" aria-label="+">${icon("add")}</button>
+        <select name="unit" aria-label="${t("duration")}"><option value="60" ${scale===60?"selected":""}>min</option><option value="1" ${scale===1?"selected":""}>s</option></select></span>
+      </div>
+      <div class="hint" hidden>${t("zoneHint")}</div>
+      <div class="sources"><strong>GeoTrigger</strong>
+      ${sources.join("") || `<small>${t("unassigned")}</small>`}
+      ${sources.length ? `<details><summary>${t("geoHelp")}</summary>
+        <small>${t("geoChoice")}</small><small>${t("geoBothHint")} ${t("geoCloseHint")}</small>
+        ${row.type !== "gate" ? `<small>${t("geoLockHint")}</small>` : ""}
+        <small>${prefs.sources.map(id => esc(id.slice(7,-13))).join("<br>")}</small>
+      </details><small class="active-warning" hidden>${t("activeHint")}</small>` : ""}</div>`);
+    form.insertAdjacentHTML("beforeend", `<footer><div role="alert"></div>
+      <div class="actions"><button type="button">${t("cancel")}</button><button type="submit" data-preferred>${t("save")}</button></div></footer>`);
+    const { delay, unit, enabled, timer } = form.elements;
+    function updateOptions() {
+      form.querySelector(".hint").hidden = enabled.checked;
+      form.querySelector(".timing").hidden = !timer.checked;
+      if (!timer.checked && !delay.validity.valid) {
+        unit.value = String(scale);
+        delay.max = 86400 / scale;
+        delay.value = prefs.duration / scale;
+      }
+      delay.disabled = !timer.checked;
+      unit.options[0].disabled = unit.value === "1" && delay.valueAsNumber % 60 !== 0;
+      unit.disabled = !delay.validity.valid;
+      const warning = form.querySelector(".active-warning");
+      if (warning) warning.hidden = !enabled.checked || ![...form.querySelectorAll("[data-source]")]
+        .some(el => el.value !== "off" && (prefs.disabled || !el.selectedOptions[0].defaultSelected));
+    }
+    unit.onchange = () => {
+      const seconds = delay.valueAsNumber * (unit.value === "1" ? 60 : 1);
+      delay.max = 86400 / Number(unit.value);
+      delay.value = seconds / Number(unit.value);
+    };
+    for (const btn of form.querySelectorAll("[data-step]"))
+      btn.onclick = () => {
+        delay.stepUp(Number(btn.dataset.step));
+        updateOptions();
+      };
+    form.oninput = updateOptions;
+    form.onchange = updateOptions;
+    updateOptions();
     form.querySelector(".actions button").onclick = () => dialog.close();
     form.onsubmit = async (event) => {
       event.preventDefault();
@@ -467,8 +549,8 @@ class AutoEntry extends HTMLElement {
         revision: prefs.revision,
         disabled: !fields.enabled.checked,
         autocloseDisabled: !fields.timer.checked,
-        duration: fields.seconds.valueAsNumber,
-        geo: [...form.querySelectorAll("select")].filter(el => el.value !== "off")
+        duration: delay.valueAsNumber * Number(unit.value),
+        geo: [...form.querySelectorAll("[data-source]")].filter(el => el.value !== "off")
           .map(el => ({ id: el.dataset.source, disabled: el.value === "close" })),
       };
       if (system) changes.systemDisabled = !fields.system.checked;
@@ -618,7 +700,7 @@ class AutoEntry extends HTMLElement {
                 return card({ ...r, autoAt, feedback }, t, admin);
               })
               .join("")
-      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.2.8 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
+      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.2.9 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
     );
   }
   getCardSize() {
