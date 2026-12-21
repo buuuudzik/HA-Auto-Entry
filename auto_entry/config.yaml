@@ -1,0 +1,16 @@
+name: AutoEntry
+version: "0.1.0"
+slug: auto_entry
+description: Monitor gates, doors, wickets and lock states
+arch: [amd64, aarch64]
+init: false
+homeassistant_api: true
+ingress: true
+ingress_port: 8099
+panel_title: AutoEntry
+panel_icon: mdi:gate
+panel_admin: true
+map:
+  - type: homeassistant_config
+    read_only: false
+url: https://github.com/buuuudzik/HA-Auto-Entry

@@ -1,0 +1,73 @@
+import { createApp, startWidgetBridge } from "../server.mjs";
+import { createRuntime } from "../runtime.mjs";
+import { createInterface } from "node:readline";
+const home = process.argv[2];
+let sink;
+const r = createRuntime({
+  ha: {
+    connect(x) {
+      sink = x;
+    },
+  },
+  file: home + "/state.json",
+});
+const config = {
+  language: "auto",
+  widgetsAdminOnly: false,
+  entries: [
+    {
+      type: "gate",
+      name: "Drive",
+      id: "drive",
+      lamp: "light.gate",
+      contact: "binary_sensor.limit",
+      closedWhen: "on",
+      openSeconds: 10,
+      closeSeconds: 20,
+    },
+    {
+      type: "door",
+      name: "Door",
+      id: "door",
+      lock: "lock.entry",
+      contact: "binary_sensor.door",
+      closedWhen: "off",
+    },
+  ],
+};
+r.configure(config);
+sink.snapshot(
+  Object.entries({
+    "light.gate": "off",
+    "binary_sensor.limit": "on",
+    "binary_sensor.door": "off",
+    "lock.entry": "locked",
+  }).map(([entity_id, state]) => ({ entity_id, state })),
+);
+const socket = await startWidgetBridge(r, home),
+  app = createApp(r, { home, ingress: "127.0.0.1" });
+await new Promise((resolve) => app.listen(0, "127.0.0.1", resolve));
+const installed = await (
+  await fetch("http://127.0.0.1:" + app.address().port + "/api/widgets", {
+    method: "POST",
+  })
+).json();
+if (!installed.cardsCurrent || !installed.integrationCurrent)
+  throw Error(JSON.stringify(installed));
+app.close();
+console.log("ready");
+for await (const line of createInterface({ input: process.stdin })) {
+  if (line === "move") {
+    for (const [entity_id, state] of [
+      ["light.gate", "on"],
+      ["binary_sensor.limit", "off"],
+    ])
+      sink.event({ data: { entity_id, new_state: { state } } });
+  } else if (line === "admin")
+    r.configure({ ...config, widgetsAdminOnly: true });
+  else if (line === "clear") r.configure({ ...config, entries: [] });
+  console.log("done");
+}
+socket.closeAllConnections();
+socket.close();
+r.stop();

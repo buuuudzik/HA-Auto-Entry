@@ -1,0 +1,94 @@
+"""Run from auto_entry with Home Assistant Core installed."""
+
+import asyncio
+from types import SimpleNamespace
+from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
+import tempfile
+from homeassistant import auth, bootstrap, config_entries, core, loader, setup
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+
+async def run(home):
+    node = await asyncio.create_subprocess_exec(
+        "node",
+        "integration_tests/bridge.mjs",
+        home,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+    )
+    assert await node.stdout.readline() == b"ready\n"
+    hass = core.HomeAssistant(home)
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    config = {"auto_entry": {}, "http": {"server_host": "127.0.0.1"}}
+    hass.config_entries = config_entries.ConfigEntries(hass, config)
+    await loader.async_get_custom_components(hass)
+    await bootstrap.async_load_base_functionality(hass)
+    hass.auth = await auth.auth_manager_from_config(hass, [], [])
+    request = "sensor.auto_entry_drive_status"
+    async def wait_for(fn):
+        async with asyncio.timeout(6):
+            while not fn():
+                await asyncio.sleep(0.05)
+
+    try:
+        assert await setup.async_setup_component(hass, "auto_entry", config)
+        await hass.async_block_till_done()
+        (entry,) = hass.config_entries.async_entries("auto_entry")
+        print(entry.state)
+        registry = er.async_get(hass)
+        devices = dr.async_get(hass)
+        sensors = lambda: er.async_entries_for_config_entry(registry, entry.entry_id)
+        owners = lambda: dr.async_entries_for_config_entry(devices, entry.entry_id)
+        await wait_for(lambda: len(sensors()) == 3)
+        print([i.entity_id for i in sensors()])
+        assert len(owners()) == 2 and all(
+            i.device_id and i.unique_id for i in sensors()
+        )
+        assert registry.async_get(request).platform == "auto_entry"
+        handler, _ = hass.data["websocket_api"]["auto_entry/status"]
+        for name, groups, expected in [
+            ("admin", [GROUP_ID_ADMIN], 2),
+            ("user", [GROUP_ID_USER], 2),
+            ("restricted", [], 0),
+        ]:
+            user = await hass.auth.async_create_user(name, group_ids=groups)
+            assert user.is_admin == (name == "admin")
+            result = asyncio.get_running_loop().create_future()
+            connection = SimpleNamespace(
+                user=user,
+                send_result=lambda _, value: result.set_result(value),
+                send_error=lambda *args: result.set_exception(RuntimeError(args)),
+            )
+            handler(hass, connection, {"id": 1, "type": "auto_entry/status"})
+            view = await asyncio.wait_for(result, 3)
+            assert len(view["statuses"]) == expected and "entities" not in str(view)
+        assert hass.states.get(request).state == "closed"
+        assert hass.states.get("sensor.auto_entry_drive_percent_closed").state == "100"
+        assert hass.states.get("sensor.auto_entry_door_status").state == "locked"
+        node.stdin.write(b"move\n")
+        await wait_for(lambda: hass.states.get(request).state == "opening")
+        await wait_for(lambda: hass.states.get(request).state == "not_closed")
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await wait_for(lambda: hass.states.get(request) and hass.states.get(request).state == "not_closed")
+        node.stdin.write(b"admin\n")
+        await node.stdout.readline()
+        await node.stdout.readline()
+        for groups in ([GROUP_ID_USER], [GROUP_ID_ADMIN]):
+            user = await hass.auth.async_create_user("admin-mode", group_ids=groups)
+            result = asyncio.get_running_loop().create_future()
+            connection.user = user
+            handler(hass, connection, {"id": 2, "type": "auto_entry/status"})
+            view = await asyncio.wait_for(result, 3)
+            assert bool(view.get("accessDenied")) == (not user.is_admin)
+        node.stdin.write(b"clear\n")
+        await wait_for(lambda: not sensors() and not owners())
+        print("OK: live sensors, permissions, admin mode, reload, removal")
+    finally:
+        node.stdin.close()
+        await node.wait()
+        await hass.async_stop(force=True)
+
+
+with tempfile.TemporaryDirectory() as home:
+    asyncio.run(run(home))

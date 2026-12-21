@@ -1,0 +1,14 @@
+{
+  "title": "AutoEntry",
+  "config": {
+    "step": {
+      "user": {
+        "title": "AutoEntry",
+        "description": "Connect to the local AutoEntry app."
+      }
+    },
+    "abort": {
+      "already_configured": "AutoEntry is already configured."
+    }
+  }
+}
