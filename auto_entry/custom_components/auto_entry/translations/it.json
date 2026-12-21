@@ -18,6 +18,31 @@
       },
       "status": {
         "name": "Stato"
+      },
+      "error": {
+        "name": "Errore"
+      },
+      "info": {
+        "name": "Informazione"
+      },
+      "autoclose_at": {
+        "name": "Chiusura prevista"
+      }
+    },
+    "switch": {
+      "disabled": {
+        "name": "Disabilita controllo"
+      },
+      "autoclose_disabled": {
+        "name": "Disabilita chiusura automatica"
+      },
+      "geo_disabled": {
+        "name": "Disabilita apertura da {source}"
+      }
+    },
+    "number": {
+      "duration": {
+        "name": "Ritardo (s)"
       }
     }
   }

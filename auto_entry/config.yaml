@@ -1,7 +1,7 @@
 name: AutoEntry
-version: "0.1.1"
+version: "0.2.0"
 slug: auto_entry
-description: Monitor gates, doors, wickets and lock states
+description: Monitor and control gates, doors and wickets with GeoTrigger
 arch: [amd64, aarch64]
 init: false
 homeassistant_api: true

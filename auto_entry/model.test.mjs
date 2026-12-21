@@ -174,3 +174,41 @@ test("no false 100 percent when the closing timer runs out", () => {
   assert.equal(g.update(false, "on", 38500).percent, 99);
   assert.equal(g.update(true, "on", 39000).percent, 100);
 });
+test("zones cannot share an inhibit switch or an enabled actuator", () => {
+  assert.throws(() =>
+    validate({ ...config, entries: [e, { ...e, id: "front_autoclose" }] }),
+  );
+  const control = {
+    disabled: false,
+    autocloseDisabled: true,
+    duration: 20,
+    blocks: [],
+    geo: [],
+    notify: [],
+    cover: "cover.gate",
+  };
+  assert.throws(() =>
+    validate({
+      ...config,
+      entries: [
+        { ...e, control },
+        { ...e, id: "other", control },
+      ],
+    }),
+  );
+});
+test("stale editor cannot overwrite HA disable switch, settings survive restart", () => {
+  const opts = {
+    ha: { connect() {} },
+    file: mkdtempSync(tmpdir() + "/ae-") + "/data",
+  };
+  const runtime = createRuntime(opts);
+  runtime.configure(config);
+  const { revision } = runtime.panel();
+  runtime.setting({ id: "switch.auto_entry_disabled", value: true });
+  assert.throws(() => runtime.configure({ ...config, revision }));
+  runtime.stop();
+  const restored = createRuntime(opts);
+  assert.equal(restored.panel().config.disabled, true);
+  restored.stop();
+});

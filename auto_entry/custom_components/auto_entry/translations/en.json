@@ -18,6 +18,31 @@
       },
       "status": {
         "name": "Status"
+      },
+      "error": {
+        "name": "Error"
+      },
+      "info": {
+        "name": "Information"
+      },
+      "autoclose_at": {
+        "name": "Scheduled autoclose"
+      }
+    },
+    "switch": {
+      "disabled": {
+        "name": "Disable control"
+      },
+      "autoclose_disabled": {
+        "name": "Disable autoclose"
+      },
+      "geo_disabled": {
+        "name": "Disable opening via {source}"
+      }
+    },
+    "number": {
+      "duration": {
+        "name": "Autoclose delay (s)"
       }
     }
   }

@@ -8,6 +8,85 @@ export const languages = {
   pt: "Português",
 };
 const strings = {
+  systemOff:
+    "System control disabled|Sterowanie wyłączone w całym systemie|Systemsteuerung gesperrt|Control del sistema desactivado|Commande du système désactivée|Controllo sistema disabilitato|Controlo do sistema desativado",
+  zoneOff:
+    "Zone control disabled|Sterowanie wyłączone w strefie|Zone gesperrt|Zona desactivada|Zone désactivée|Zona disattivata|Zona desativada",
+  noOutput:
+    "No close output|Brak wyjścia zamykania|Kein Schließausgang|Sin salida de cierre|Sortie de fermeture absente|Uscita di chiusura assente|Sem saída de fecho",
+  noInput:
+    "Check contact or actuator signal|Sprawdź kontaktron i sygnał napędu|Kontakt und Antrieb prüfen|Comprueba contacto y motor|Vérifier le contact et le moteur|Verifica contatto e motore|Verifique contacto e motor",
+  lostBlock:
+    "Blocker signal unavailable|Brak sygnału czujki blokującej|Sperrsignal fehlt|Señal de bloqueo ausente|Signal de blocage absent|Segnale di blocco assente|Sinal de bloqueio ausente",
+  uncertain:
+    "Next pulse direction unknown|Nieznany kierunek po impulsie|Impulsrichtung unbekannt|Sentido del pulso desconocido|Sens de l’impulsion inconnu|Direzione impulso incerta|Direção do impulso incerta",
+  waiting:
+    "Waiting for closure confirmation|Oczekiwanie na potwierdzenie zamknięcia|Warte auf Schließbestätigung|Esperando confirmación del cierre|En attente de fermeture|Attesa conferma chiusura|A aguardar confirmação do fecho",
+  leaf: "Close the door before locking|Domknij skrzydło przed ryglowaniem|Vor Verriegelung schließen|Cierra antes de bloquear|Fermer avant de verrouiller|Chiudi prima di bloccare|Feche antes de trancar",
+  scheduled:
+    "Autoclose scheduled|Trwa odliczanie do zamknięcia|Automatisches Schließen geplant|Cierre programado|Fermeture programmée|Chiusura programmata|Fecho programado",
+  autoOff:
+    "Autoclose disabled|Autozamykanie wyłączone|Automatik aus|Cierre automático desactivado|Fermeture automatique désactivée|Chiusura automatica disattivata|Fecho automático desativado",
+  geoClose:
+    "GeoTrigger requests close|GeoTrigger żąda zamknięcia|GeoTrigger fordert Schließung|GeoTrigger solicita cierre|Fermeture demandée par GeoTrigger|Chiusura richiesta da GeoTrigger|GeoTrigger pede fecho",
+
+  signal: "Signal|Sygnał|Signal|Señal|Signal|Segnale|Sinal",
+  mode: "Mode|Tryb|Modus|Modo|Mode|Modalità|Modo",
+  level: "State|Stan|Zustand|Estado|État|Stato|Estado",
+  impulse: "Pulse|Impuls|Impuls|Pulso|Impulsion|Impulso|Impulso",
+  activeValue:
+    "Active state|Stan aktywny|Aktiver Zustand|Estado activo|État actif|Stato attivo|Estado ativo",
+  holdFor:
+    "Delay after clearing (s)|Podtrzymanie po zaniku (s)|Nachlauf (s)|Retardo al desactivar (s)|Délai après arrêt (s)|Ritardo alla fine (s)|Atraso após desativar (s)",
+  validFor:
+    "Pulse validity (s)|Ważność impulsu (s)|Impulsdauer (s)|Duración del pulso (s)|Durée de l’impulsion (s)|Durata impulso (s)|Duração do impulso (s)",
+  autoOnly:
+    "Only block autoclose|Blokuj tylko autozamykanie|Nur Automatik sperren|Solo cierre automático|Fermeture automatique seulement|Solo chiusura automatica|Apenas fecho automático",
+  autoBlocked:
+    "Autoclose paused|Autozamykanie wstrzymane|Automatik pausiert|Cierre automático en pausa|Fermeture automatique suspendue|Chiusura automatica sospesa|Fecho automático suspenso",
+  levelHelp:
+    "Active until the signal clears.|Blokuje przez cały czas aktywności sygnału.|Sperrt solange aktiv.|Bloquea mientras esté activo.|Bloque tant que le signal est actif.|Blocca finché attivo.|Bloqueia enquanto ativo.",
+  pulseHelp:
+    "Countdown starts when the pulse expires, even if still active.|Po wygaśnięciu impulsu odliczanie ruszy nawet przy ciągłym true.|Nach Ablauf startet der Timer auch bei true.|Al vencer, el tiempo empieza incluso con true.|Après expiration, le délai démarre même si le signal reste actif.|Alla scadenza il timer parte anche con true.|Após expirar, o tempo começa mesmo com true.",
+
+  disabled:
+    "Disable control|Wyłącz sterowanie|Steuerung sperren|Desactivar control|Désactiver la commande|Disabilita controllo|Desativar controlo",
+  autoclose_disabled:
+    "Disable autoclose|Wyłącz autozamykanie|Automatik sperren|Desactivar cierre automático|Désactiver la fermeture automatique|Disabilita chiusura automatica|Desativar fecho automático",
+  duration:
+    "Autoclose delay (s)|Czas autozamykania (s)|Verzögerung (s)|Retardo (s)|Délai (s)|Ritardo (s)|Atraso (s)",
+  geo_disabled:
+    "Disable opening via {source}|Wyłącz otwieranie przez {source}|Öffnen über {source} sperren|Desactivar apertura por {source}|Désactiver l’ouverture via {source}|Disabilita apertura da {source}|Desativar abertura por {source}",
+  open: "Open|Otwórz|Öffnen|Abrir|Ouvrir|Apri|Abrir",
+  close: "Close|Zamknij|Schließen|Cerrar|Fermer|Chiudi|Fechar",
+  stop: "Stop|Stop|Stopp|Parar|Arrêter|Ferma|Parar",
+  unlock:
+    "Unlock|Odrygluj|Entriegeln|Desbloquear|Déverrouiller|Sblocca|Destrancar",
+  bolt: "Lock|Zarygluj|Verriegeln|Bloquear|Verrouiller|Blocca|Trancar",
+  cycle:
+    "Cyclic pulse|Impuls cykliczny|Schrittimpuls|Impulso cíclico|Impulsion cyclique|Impulso ciclico|Impulso cíclico",
+  blocks:
+    "Close blockers|Blokady zamykania|Schließsperren|Bloqueos de cierre|Blocages de fermeture|Blocchi chiusura|Bloqueios de fecho",
+  notify:
+    "Failure alerts|Powiadomienia o błędzie|Fehlermeldungen|Avisos de error|Alertes d’échec|Avvisi di errore|Alertas de erro",
+  held: "GeoTrigger requests open|GeoTrigger żąda otwarcia|GeoTrigger fordert Öffnung|GeoTrigger solicita apertura|Ouverture demandée par GeoTrigger|Apertura richiesta da GeoTrigger|GeoTrigger pede abertura",
+  obstacle:
+    "Close blocked|Zamykanie zablokowane|Schließen gesperrt|Cierre bloqueado|Fermeture bloquée|Chiusura bloccata|Fecho bloqueado",
+  missing:
+    "GeoTrigger unavailable|Brak sygnału GeoTrigger|GeoTrigger nicht verfügbar|GeoTrigger no disponible|GeoTrigger indisponible|GeoTrigger non disponibile|GeoTrigger indisponível",
+  failed:
+    "Autoclose failed. Check the entrance.|Autozamykanie nie powiodło się. Sprawdź wejście.|Automatisches Schließen fehlgeschlagen. Zugang prüfen.|Error de cierre automático. Comprueba el acceso.|Échec de fermeture automatique. Vérifiez l’accès.|Chiusura automatica fallita. Controlla l’ingresso.|Falha no fecho automático. Verifique a entrada.",
+  control: "Control|Sterowanie|Steuerung|Control|Commande|Controllo|Controlo",
+  inactive:
+    "Control disabled|Sterowanie wyłączone|Steuerung gesperrt|Control desactivado|Commande désactivée|Controllo disattivato|Controlo desativado",
+  pulse:
+    "Use a cover or momentary outputs only|Wybierz cover albo wyjścia impulsowe z samoczynnym wyłączeniem|Cover oder Impulsausgänge verwenden|Usa cover o salidas de impulso|Utiliser cover ou sorties impulsionnelles|Usa cover o uscite impulsive|Use cover ou saídas de impulso",
+  autoClose:
+    "Autoclose|Autozamykanie|Automatik|Cierre automático|Fermeture automatique|Chiusura automatica|Fecho automático",
+  off: "Off|Wył.|Aus|No|Non|No|Não",
+  commandError:
+    "Command blocked or failed|Komenda zablokowana lub nieudana|Befehl gesperrt oder fehlgeschlagen|Comando bloqueado o fallido|Commande bloquée ou échouée|Comando bloccato o fallito|Comando bloqueado ou falhou",
+
   reset:
     "Forget cycle|Zapomnij pomiar|Messung löschen|Olvidar ciclo|Oublier la mesure|Elimina misura|Esquecer medição",
 

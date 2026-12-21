@@ -1,3 +1,4 @@
+import { controls } from "./control.mjs";
 const types = ["gate", "door", "wicket"];
 export const sources = (e) => [e.contact, e.type === "gate" ? e.lamp : e.lock];
 export function validate(data) {
@@ -9,6 +10,8 @@ export function validate(data) {
   )
     throw Error("Invalid configuration");
   const ids = new Set();
+  const switches = new Set();
+  const actuators = new Set();
   const entries = data.entries.map((e) => {
     const { id, type, name, contact, closedWhen } = e;
     if (
@@ -34,7 +37,8 @@ export function validate(data) {
       }
       item.lamp = e.lamp;
     } else {
-      if (!/^lock\./.test(e.lock)) throw Error("Expected lock entity");
+      if (e.lock === "lock.all" || !/^lock\./.test(e.lock))
+        throw Error("Expected lock entity");
       item.lock = e.lock;
     }
     if (
@@ -48,9 +52,37 @@ export function validate(data) {
       contact === item.lock
     )
       throw Error("Invalid source entity");
+    if (e.control != null) item.control = controls(e.control, type === "gate");
+    // A zone named "drive_autoclose" would otherwise share drive's timer switch.
+    for (const suffix of [
+      "",
+      "_autoclose",
+      ...(item.control?.geo ?? []).map((g) => "_geo_" + g.id.slice(7, -13)),
+    ]) {
+      const key = id + suffix;
+      if (switches.has(key) || key.length > 226)
+        throw Error("Conflicting switch ID");
+      switches.add(key);
+    }
+    if (item.control && !item.control.disabled) {
+      const outputs =
+        type === "gate"
+          ? ["cover", "cycle", "open", "close", "stop"].map(
+              (k) => item.control[k],
+            )
+          : [item.lock];
+      for (const output of outputs.filter(Boolean)) {
+        if (actuators.has(output) || output === contact || output === item.lamp)
+          throw Error("Conflicting actuator");
+        actuators.add(output);
+      }
+    }
     return item;
   });
+  if (data.disabled !== undefined && typeof data.disabled !== "boolean")
+    throw Error("Invalid global switch");
   return {
+    ...(data.disabled !== undefined ? { disabled: data.disabled } : {}),
     language: data.language,
     widgetsAdminOnly: data.widgetsAdminOnly,
     entries,

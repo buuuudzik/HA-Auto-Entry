@@ -1,4 +1,4 @@
-import { card, cardCss, icon, esc } from "./widget.js";
+import { execute, card, cardCss, icon, esc } from "./widget.js";
 import { languages, translate } from "./locale.js";
 const $ = (q) => document.querySelector(q),
   dialog = $("dialog");
@@ -40,12 +40,14 @@ const demo = () => [
     name: t("gate"),
     percent: 62,
     moving: true,
+    duration: 60,
   },
   {
     type: "door",
     state: "locked",
     closed: true,
     lock: "locked",
+    duration: 60,
     name: t("door"),
   },
   {
@@ -53,6 +55,8 @@ const demo = () => [
     state: "opened",
     closed: false,
     lock: "unlocked",
+    duration: 60,
+    autoBlocked: true,
     name: t("wicket"),
   },
 ];
@@ -75,13 +79,17 @@ function render() {
   };
   if (settings) return preferences();
   $("main").innerHTML =
-    `<div class="title"><h1>${t("entries")} <small>${c.entries.length}</small></h1><button id="add" class="primary">${icon("add")}${t("add")}</button></div><div id="list" class="grid"></div>`;
+    `<div class="title"><h1>${t("entries")} <small>${c.entries.length}</small></h1><button id="add" class="primary">${icon("add")}${t("add")}</button></div><label class="inline master"><input id="master" type="checkbox" ${c.disabled ? "checked" : ""}>AutoEntry · ${t("disabled")}</label><div id="list" class="grid"></div>`;
+  $("#master").onchange = (event) =>
+    save({ ...c, disabled: event.target.checked });
   $("#add").onclick = () => edit();
   previous = "";
   list();
 }
 function list() {
-  const key = JSON.stringify(data.statuses);
+  const key =
+    JSON.stringify(data.statuses) +
+    (data.statuses.some((r) => r.autoAt) ? Math.floor(Date.now() / 1000) : "");
   if (key === previous) return;
   previous = key;
   const empty = !data.statuses.length;
@@ -93,6 +101,18 @@ function list() {
           `<article>${card(r, t)}${empty ? "" : `<footer><small>${t(r.type)}</small><button data-index="${i}">${icon("edit")}${t("edit")}</button></footer>`}</article>`,
       )
       .join("");
+  for (const btn of document.querySelectorAll("[data-action]"))
+    btn.onclick = async () => {
+      try {
+        await execute(
+          window.parent.document.querySelector("home-assistant").hass,
+          btn,
+        );
+      } catch (err) {
+        warn(err);
+        $("#notice").textContent = t("commandError");
+      }
+    };
   for (const btn of document.querySelectorAll("[data-index]"))
     btn.onclick = () => edit(data.config.entries[btn.dataset.index]);
 }
@@ -100,7 +120,10 @@ async function save(config) {
   if (busy) return;
   busy = true;
   try {
-    data = await request("config", "PUT", config);
+    data = await request("config", "PUT", {
+      ...config,
+      revision: data.revision,
+    });
     dialog.close();
     render();
   } catch (e) {
@@ -122,6 +145,28 @@ function edit(entry) {
     );
   const choices = (keys) =>
     keys.map((id) => `<option value="${esc(id)}"></option>`).join("");
+  const control = e.control ?? {
+    disabled: true,
+    autocloseDisabled: true,
+    duration: 60,
+    blocks: [],
+    notify: [],
+    geo: [],
+  };
+  const check = (name, key) =>
+    `<label class="inline"><input name="${name}" type="checkbox" ${control[name] ? "checked" : ""}>${t(key)}</label>`;
+  const pairs = [
+    ...new Set([
+      ...control.geo.map((g) => g.id),
+      ...data.entities.filter(
+        (id) =>
+          /^sensor\..+_open_request$/.test(id) &&
+          data.entities.includes(
+            id.replace(/_open_request$/, "_close_request"),
+          ),
+      ),
+    ]),
+  ];
   const measured = data.statuses.find((r) => r.id === e.id)?.learned;
   dialog.innerHTML = `<form><h2>${t(entry ? "edit" : "add")}</h2><div class="types">${["gate", "door", "wicket"].map((k) => `<label><input type="radio" name="type" value="${k}" ${e.type === k ? "checked" : ""}>${icon(k)}${t(k)}</label>`).join("")}</div>
  ${input("name", "text", "required maxlength=80")}
@@ -129,13 +174,67 @@ function edit(entry) {
  ${entity("contact")}<label>${t("closedWhen")}<select name="closedWhen">${options(Object.fromEntries(["off", "on", "open", "closed", "true", "false", "0", "1"].map((k) => [k, k])), e.closedWhen)}</select></label>
  <fieldset id="gate">${entity("lamp")}<div class="times">${["openSeconds", "closeSeconds"].map((k) => input(k, "number", `min="1" max="3600" step="any" placeholder="${t("auto")}"`)).join("")}</div>
  <small>${t("hint")}</small>${measured?.open ? `<strong>${t("learned")} ↑ ${measured.open.toFixed(1)} s ↓ ${measured.close.toFixed(1)} s</strong><label class="inline"><input type="checkbox" id="reset">${t("reset")}</label>` : ""}</fieldset>
+ <fieldset id="outputs"><small>${t("pulse")}</small><div class="times">${["cover", "cycle", "open", "stop", "close"].map((k) => `<label>${t(k)}<input name="${k}" list="${k === "cover" ? "covers" : "pulses"}" value="${esc(control[k])}"></label>`).join("")}</div>
+ <datalist id="covers">${choices(data.entities.filter((id) => id.startsWith("cover.")))}</datalist><datalist id="pulses">${choices(data.entities.filter((id) => /^(button|input_button|switch)\./.test(id) && !id.includes(".auto_entry_")))}</datalist></fieldset>
  <fieldset id="lock">${entity("lock")}</fieldset>
- ${entry ? `<code>sensor.auto_entry_${e.id}_status<br>${e.type === "gate" ? "sensor.auto_entry_" + e.id + "_percent_closed<br>" : ""}type: custom:auto-entry-zone<br>entry: ${e.id}</code>` : ""}
+ <fieldset class="automation"><legend>${t("control")}</legend>
+ ${check("disabled", "disabled")}${check("autocloseDisabled", "autoclose_disabled")}
+ <label>${t("duration")}<input type="number" name="duration" required min="1" max="86400" value="${control.duration}"></label>
+ <b>${t("blocks")}</b><datalist id="truth">${choices(["on", "off", "true", "false", "home", "not_home", "open", "closed"])}</datalist><div id="rules"></div>
+ <button type="button" id="add-rule">${icon("add")}${t("signal")}</button>
+ <label>${t("notify")}<input name="notify" value="${esc(control.notify.join(", "))}" placeholder="notify.mobile_app_…, notify.…"></label>
+ <b>GeoTrigger</b>
+ ${
+   pairs
+     .map((id) => {
+       const g = control.geo.find((g) => g.id === id);
+       return `<label>${esc(id.slice(7, -13))}<select data-geo="${esc(id)}">${options({ none: t("off"), both: t("open") + " + " + t("close"), close: t("close") }, !g ? "none" : g.disabled ? "close" : "both")}</select></label>`;
+     })
+     .join("") || "<small>" + t("missing") + "</small>"
+ }
+ </fieldset>
+ ${entry ? `<code>sensor.auto_entry_${e.id}_status<br>${e.type === "gate" ? "sensor.auto_entry_" + e.id + "_percent_closed<br>" : ""}sensor.auto_entry_${e.id}_error<br>sensor.auto_entry_${e.id}_info<br>sensor.auto_entry_${e.id}_autoclose_at<br>type: custom:auto-entry-zone<br>entry: ${e.id}</code>` : ""}
  <div id="issue" role="alert"></div><div class="buttons">${entry ? `<button id="remove" type="button">${t("remove")}</button>` : ""}<button id="cancel" type="button">${t("cancel")}</button><button class="primary">${t("save")}</button></div></form>`;
   const form = $("form");
+  function addRule(
+    rule = { mode: "level", value: "on", seconds: 0, autoOnly: true },
+  ) {
+    const box = document.createElement("section");
+    box.className = "rule";
+    box.innerHTML = `<label>${t("signal")}<input class="source" required list="all" placeholder="binary_sensor.motion" value="${esc(rule.id)}"></label>
+    <div class="times"><label>${t("mode")}<select class="mode">${options({ level: t("level"), pulse: t("impulse") }, rule.mode)}</select></label>
+    <label>${t("activeValue")}<input class="value" required value="${esc(rule.value)}" list="truth"></label></div>
+    <label><span></span><input type="number" class="seconds" max="86400" required value="${rule.seconds}"></label>
+    <small></small>
+    <label class="inline"><input type="checkbox" class="only" ${rule.autoOnly ? "checked" : ""}>${t("autoOnly")}</label>
+    <button type="button">${icon("remove")}${t("remove")}</button>`;
+    const get = (sel) => box.querySelector(sel);
+    const mode = get(".mode"),
+      source = get(".source"),
+      seconds = get(".seconds");
+    function update(reset) {
+      const event = source.value.startsWith("event.");
+      if (event) mode.value = "pulse";
+      mode.disabled = event;
+      get(".value").disabled = event;
+      const pulse = mode.value === "pulse";
+      seconds.min = pulse ? 1 : 0;
+      if (reset) seconds.value = seconds.min;
+      get("span").textContent = t(pulse ? "validFor" : "holdFor");
+      get("small").textContent = t(pulse ? "pulseHelp" : "levelHelp");
+    }
+    source.onchange = () => update(source.value.startsWith("event."));
+    mode.onchange = () => update(true);
+    get("button").onclick = () => box.remove();
+    update(false);
+    $("#rules").append(box);
+  }
+  $("#add-rule").onclick = () => addRule();
+  for (const rule of control.blocks) addRule(rule);
   function change() {
     const gate = form.elements.type.value === "gate";
     $("#gate").hidden = $("#gate").disabled = !gate;
+    $("#outputs").hidden = $("#outputs").disabled = !gate;
     $("#lock").hidden = $("#lock").disabled = gate;
   }
   form.onchange = change;
@@ -151,6 +250,28 @@ function edit(entry) {
   form.onsubmit = (event) => {
     event.preventDefault();
     const row = Object.fromEntries(new FormData(form));
+    const list = (k) => row[k].split(/[,\s]+/).filter(Boolean);
+    row.control = {
+      disabled: !!row.disabled,
+      autocloseDisabled: !!row.autocloseDisabled,
+      duration: Number(row.duration),
+      blocks: [...form.querySelectorAll(".rule")].map((box) => {
+        const val = (k) => box.querySelector("." + k).value;
+        return {
+          id: val("source").trim(),
+          mode: val("mode"),
+          value: val("value") || "on",
+          seconds: Number(val("seconds")),
+          autoOnly: box.querySelector(".only").checked,
+        };
+      }),
+      notify: list("notify"),
+      geo: [...form.querySelectorAll("[data-geo]")]
+        .filter((el) => el.value !== "none")
+        .map((el) => ({ id: el.dataset.geo, disabled: el.value === "close" })),
+    };
+    for (const k of ["cover", "cycle", "open", "close", "stop"])
+      if (row[k]) row.control[k] = row[k].trim();
     for (const k of ["openSeconds", "closeSeconds"])
       if (k in row) row[k] = row[k] ? Number(row[k]) : null;
     if (!row.name.trim() || row.contact === (row.lamp ?? row.lock)) {
@@ -247,6 +368,13 @@ async function poll() {
   try {
     const next = await request();
     if (busy || old !== data) return;
+    if (
+      dialog.open &&
+      JSON.stringify(data.config) !== JSON.stringify(next.config)
+    ) {
+      dialog.close();
+      warn(new Error("Configuration changed"));
+    }
     const changed =
       !data ||
       data.connected !== next.connected ||
@@ -262,6 +390,10 @@ async function poll() {
         state: "unknown",
         percent: null,
         closed: null,
+        actions: {},
+        autoAt: null,
+        disabled: true,
+        info: t("offline"),
         lock: "unknown",
       }));
       render();

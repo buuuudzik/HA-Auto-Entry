@@ -1,8 +1,13 @@
+import { randomUUID } from "node:crypto";
+import { controller, defaults } from "./control.mjs";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import { Gate, sources, validate, closedState, lockState } from "./model.mjs";
 const signature = (e) =>
   JSON.stringify([e.id, e.contact, e.closedWhen, e.lamp]);
 export function createRuntime({ ha, file }) {
+  const ctrl = controller(ha);
+  let revision = randomUUID();
+  let language = "en";
   let config = { entries: [], language: "auto", widgetsAdminOnly: false },
     learned = {},
     connected = false,
@@ -55,12 +60,44 @@ export function createRuntime({ ha, file }) {
           type: r.type,
           id: "sensor." + device + "_" + kind,
           kind,
-          value: value ?? "unavailable",
+          value: kind === "autoclose_at" ? value : (value ?? "unavailable"),
         });
       add("status", r.state);
       if (r.type === "gate") add("percent_closed", r.percent);
+      add("error", r.error);
+      add("info", r.info);
+      add("autoclose_at", r.autoAt ? new Date(r.autoAt).toISOString() : null);
     }
-    return { connected, entities };
+    const settings = [];
+    function setting(device, name, type, kind, value, suffix = kind) {
+      const domain = kind === "duration" ? "number" : "switch";
+      settings.push({
+        device,
+        name,
+        type,
+        kind,
+        value,
+        id: domain + "." + device + "_" + suffix,
+      });
+    }
+    setting("auto_entry", "AutoEntry", "system", "disabled", !!config.disabled);
+    for (const e of config.entries) {
+      const d = "auto_entry_" + e.id,
+        c = e.control ?? defaults();
+      const push = (...args) => setting(d, e.name, e.type, ...args);
+      push("disabled", c.disabled);
+      push("autoclose_disabled", c.autocloseDisabled);
+      push("duration", c.duration, "autoclose_duration");
+      for (const g of c.geo) {
+        push(
+          "geo_disabled",
+          g.disabled,
+          "geo_" + g.id.slice(7, -13) + "_disabled",
+        );
+        settings.at(-1).source = g.id.slice(7, -13);
+      }
+    }
+    return { connected, entities, settings };
   }
   function refresh() {
     const now = Date.now();
@@ -80,7 +117,24 @@ export function createRuntime({ ha, file }) {
                 Number.isFinite(time) ? time : undefined,
               )
           : lockState(closed, signal?.state);
-      return { id: e.id, type: e.type, name: e.name, entities, ...reading };
+      const row = {
+        id: e.id,
+        type: e.type,
+        name: e.name,
+        entities,
+        ...reading,
+      };
+      if (connected)
+        ctrl.update(
+          e,
+          row,
+          states,
+          now,
+          config,
+          language,
+          gates.get(e.id)?.learned.close,
+        );
+      return row;
     });
     const result = view(),
       key = JSON.stringify(result);
@@ -92,7 +146,9 @@ export function createRuntime({ ha, file }) {
   reset();
   refresh();
   const disconnect = ha.connect({
-    snapshot(list) {
+    snapshot(list, zone, meta) {
+      language = meta?.language ?? "en";
+      ctrl.reset();
       states = new Map(list.map((s) => [s.entity_id, s]));
       connected = true;
       reset();
@@ -106,23 +162,74 @@ export function createRuntime({ ha, file }) {
         return;
       if (s) states.set(id, s);
       else states.delete(id);
-      if (config.entries.some((e) => sources(e).includes(id))) refresh();
+      if (
+        config.entries.some(
+          (e) =>
+            sources(e).includes(id) ||
+            e.control?.blocks.some((k) => k.id === id) ||
+            e.control?.geo.some(
+              (g) =>
+                g.id === id ||
+                g.id.replace(/_open_request$/, "_close_request") === id,
+            ),
+        )
+      )
+        refresh();
     },
     connection(ok) {
       if (!ok) {
         connected = false;
         states.clear();
+        ctrl.reset();
         reset();
         refresh();
       }
     },
   });
   const timer = setInterval(() => {
-    if (connected && gates.size) refresh();
+    if (connected && config.entries.length) refresh();
   }, 200);
   timer.unref();
   return {
+    commandFailed({ id }) {
+      ctrl.commandFailed(id);
+      refresh();
+    },
+    manual({ id, action, target }) {
+      if (!connected || !["open", "stop", "close"].includes(action))
+        throw Error("Offline");
+      refresh();
+      const cmd = rows.find((r) => r.id === id)?.actions?.[action];
+      if (!cmd || cmd.service_data.entity_id !== target) throw Error("Blocked");
+      const reserved = ctrl.reserve(id, action);
+      refresh();
+      return reserved;
+    },
+    setting({ id, value }) {
+      const item = view().settings.find((s) => s.id === id);
+      if (!item || typeof item.value !== typeof value)
+        throw Error("Unknown setting");
+      const next = structuredClone(config);
+      if (item.device === "auto_entry") next.disabled = value;
+      else {
+        const e = next.entries.find(
+          (e) => "auto_entry_" + e.id === item.device,
+        );
+        const c = (e.control ??= defaults());
+        if (item.kind === "geo_disabled")
+          c.geo.find(
+            (g) => g.id === "sensor." + item.source + "_open_request",
+          ).disabled = value;
+        else
+          c[
+            item.kind === "autoclose_disabled" ? "autocloseDisabled" : item.kind
+          ] = value;
+      }
+      this.configure(next);
+    },
     configure(data) {
+      if (data.revision !== undefined && data.revision !== revision)
+        throw Error("Configuration changed");
       const next = validate(data);
       const times = {};
       for (const entry of next.entries) {
@@ -144,19 +251,23 @@ export function createRuntime({ ha, file }) {
       }
       save(next, times);
       const before = new Map(gates);
+      revision = randomUUID();
       config = next;
+      ctrl.prune(config.entries);
       learned = times;
       reset();
       for (const [id, g] of gates)
         if (
           JSON.stringify(before.get(id)?.learned) ===
             JSON.stringify(g.learned) &&
-          JSON.stringify(before.get(id)?.e) === JSON.stringify(g.e)
+          JSON.stringify({ ...before.get(id)?.e, control: null }) ===
+            JSON.stringify({ ...g.e, control: null })
         )
           gates.set(id, before.get(id));
       refresh();
     },
     panel: () => ({
+      revision,
       config,
       connected,
       statuses: rows.map((r) => ({ ...r, learned: gates.get(r.id)?.learned })),
@@ -177,7 +288,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.1.1" &&
+          (await ha.call("auto_entry/status")).version === "0.2.0" &&
           subscriptions.size > 0
         );
       } catch {

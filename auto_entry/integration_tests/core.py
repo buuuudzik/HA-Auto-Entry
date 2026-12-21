@@ -1,6 +1,7 @@
 """Run from auto_entry with Home Assistant Core installed."""
 
 import asyncio
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 import tempfile
@@ -26,6 +27,7 @@ async def run(home):
     await bootstrap.async_load_base_functionality(hass)
     hass.auth = await auth.auth_manager_from_config(hass, [], [])
     request = "sensor.auto_entry_drive_status"
+
     async def wait_for(fn):
         async with asyncio.timeout(6):
             while not fn():
@@ -40,19 +42,21 @@ async def run(home):
         devices = dr.async_get(hass)
         sensors = lambda: er.async_entries_for_config_entry(registry, entry.entry_id)
         owners = lambda: dr.async_entries_for_config_entry(devices, entry.entry_id)
-        await wait_for(lambda: len(sensors()) == 3)
+        await wait_for(lambda: len(sensors()) == 17)
         print([i.entity_id for i in sensors()])
-        assert len(owners()) == 2 and all(
+        assert len(owners()) == 3 and all(
             i.device_id and i.unique_id for i in sensors()
         )
         assert registry.async_get(request).platform == "auto_entry"
         handler, _ = hass.data["websocket_api"]["auto_entry/status"]
+        users = {}
         for name, groups, expected in [
             ("admin", [GROUP_ID_ADMIN], 2),
             ("user", [GROUP_ID_USER], 2),
             ("restricted", [], 0),
         ]:
             user = await hass.auth.async_create_user(name, group_ids=groups)
+            users[name] = user
             assert user.is_admin == (name == "admin")
             result = asyncio.get_running_loop().create_future()
             connection = SimpleNamespace(
@@ -63,9 +67,78 @@ async def run(home):
             handler(hass, connection, {"id": 1, "type": "auto_entry/status"})
             view = await asyncio.wait_for(result, 3)
             assert len(view["statuses"]) == expected and "entities" not in str(view)
+        auto_at = "sensor.auto_entry_drive_autoclose_at"
+        assert hass.states.get(auto_at).attributes["device_class"] == "timestamp"
+        assert hass.states.get(auto_at).state == "unknown"
+        assert hass.states.get("sensor.auto_entry_drive_error").state == "OK"
+        assert (
+            hass.states.get("sensor.auto_entry_door_info").state
+            == "Zone control disabled"
+        )
+        global_switch = "switch.auto_entry_disabled"
+        local_switch = "switch.auto_entry_drive_disabled"
+        geo_switch = "switch.auto_entry_drive_geo_car_home_disabled"
+        number = "number.auto_entry_drive_autoclose_duration"
+
+        async def change(entity, service, **extra):
+            await hass.services.async_call(
+                entity.split(".")[0],
+                service,
+                {"entity_id": entity, **extra},
+                blocking=True,
+                context=core.Context(user_id=users["admin"].id),
+            )
+
+        await change(number, "set_value", value=85)
+        await wait_for(lambda: float(hass.states.get(number).state) == 85)
+        await change(geo_switch, "turn_on")
+        await wait_for(lambda: hass.states.get(geo_switch).state == "on")
+        commands = []
+
+        async def fake_cover(call):
+            commands.append((call.context.user_id, call.data["entity_id"]))
+
+        hass.services.async_register("cover", "open_cover", fake_cover)
+        cmd, _ = hass.data["websocket_api"]["auto_entry/command"]
+
+        async def manual(name):
+            nonlocal result
+            result = asyncio.get_running_loop().create_future()
+            connection.context = lambda _: core.Context(user_id=users[name].id)
+            connection.user = users[name]
+            connection.send_error = lambda *args: result.set_result(args[1])
+            cmd(
+                hass,
+                connection,
+                {
+                    "id": 3,
+                    "type": "auto_entry/command",
+                    "action": "open",
+                    "entry": "drive",
+                },
+            )
+            return await asyncio.wait_for(result, 3)
+
+        assert await manual("restricted") == "blocked"
+        for switch in (global_switch, local_switch):
+            await change(switch, "turn_on")
+            await wait_for(lambda: hass.states.get(switch).state == "on")
+            assert await manual("admin") == "blocked"
+            await change(switch, "turn_off")
+            await wait_for(lambda: hass.states.get(switch).state == "off")
+        assert not commands
+        assert await manual("user") == {}
+        assert commands == [(users["user"].id, "cover.drive")]
+        await asyncio.sleep(2)
+        assert await manual("admin") == {}
+        assert commands[-1] == (users["admin"].id, "cover.drive")
+        connection.send_error = lambda *args: result.set_exception(RuntimeError(args))
         assert hass.states.get(request).state == "closed"
         position = "sensor.auto_entry_drive_percent_closed"
-        assert registry.async_get(position).device_id == registry.async_get(request).device_id
+        assert (
+            registry.async_get(position).device_id
+            == registry.async_get(request).device_id
+        )
         reading = hass.states.get(position)
         assert reading.state == "100"
         assert reading.attributes["unit_of_measurement"] == "%"
@@ -74,12 +147,28 @@ async def run(home):
         assert hass.states.get("sensor.auto_entry_door_status").state == "locked"
         node.stdin.write(b"move\n")
         await wait_for(lambda: hass.states.get(request).state == "opening")
-        await wait_for(lambda: hass.states.get(position).state.isdigit()
-                       and 0 < int(hass.states.get(position).state) < 100)
+        await wait_for(
+            lambda: (
+                hass.states.get(position).state.isdigit()
+                and 0 < int(hass.states.get(position).state) < 100
+            )
+        )
         await wait_for(lambda: hass.states.get(request).state == "not_closed")
         assert hass.states.get(position).state == "unavailable"
+        auto_switch = "switch.auto_entry_drive_autoclose_disabled"
+        await change(auto_switch, "turn_off")
+        await wait_for(lambda: hass.states.get(auto_at).state != "unknown")
+        due = datetime.fromisoformat(hass.states.get(auto_at).state)
+        assert 80 < (due - datetime.now(timezone.utc)).total_seconds() <= 85
+        await change(auto_switch, "turn_on")
+        await wait_for(lambda: hass.states.get(auto_at).state == "unknown")
         assert await hass.config_entries.async_reload(entry.entry_id)
-        await wait_for(lambda: hass.states.get(request) and hass.states.get(request).state == "not_closed")
+        await wait_for(
+            lambda: (
+                hass.states.get(request)
+                and hass.states.get(request).state == "not_closed"
+            )
+        )
         node.stdin.write(b"admin\n")
         await node.stdout.readline()
         await node.stdout.readline()
@@ -91,7 +180,7 @@ async def run(home):
             view = await asyncio.wait_for(result, 3)
             assert bool(view.get("accessDenied")) == (not user.is_admin)
         node.stdin.write(b"clear\n")
-        await wait_for(lambda: not sensors() and not owners())
+        await wait_for(lambda: len(sensors()) == 1 and len(owners()) == 1)
         print("OK: live sensors, permissions, admin mode, reload, removal")
     finally:
         node.stdin.close()

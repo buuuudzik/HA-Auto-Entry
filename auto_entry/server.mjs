@@ -53,6 +53,9 @@ async function widgetAssets(home) {
     "__init__.py",
     "config_flow.py",
     "sensor.py",
+    "switch.py",
+    "number.py",
+    "setting.py",
     "strings.json",
     ...["en", "pl", "de", "es", "fr", "it", "pt"].map(
       (lang) => "translations/" + lang + ".json",
@@ -196,7 +199,28 @@ export async function startWidgetBridge(runtime, home) {
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  const server = createServer((request, response) => {
+  const server = createServer(async (request, response) => {
+    if (
+      request.method === "POST" &&
+      ["/manual", "/setting", "/failed"].includes(request.url)
+    ) {
+      try {
+        const input = await body(request);
+        if (request.url === "/failed") {
+          runtime.commandFailed(input);
+          return json(response, 200, {});
+        }
+        return json(
+          response,
+          200,
+          request.url === "/manual"
+            ? runtime.manual(input)
+            : (runtime.setting(input), {}),
+        );
+      } catch {
+        return json(response, 409, {});
+      }
+    }
     if (request.method !== "GET") return json(response, 405, {});
     if (request.url === "/view")
       return json(response, 200, runtime.widgetView());

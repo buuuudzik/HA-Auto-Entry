@@ -20,6 +20,15 @@ const config = {
       name: "Drive",
       id: "drive",
       lamp: "light.gate",
+      control: {
+        cover: "cover.drive",
+        disabled: false,
+        autocloseDisabled: true,
+        duration: 60,
+        blocks: [],
+        notify: [],
+        geo: [{ id: "sensor.car_home_open_request", disabled: false }],
+      },
       contact: "binary_sensor.limit",
       closedWhen: "on",
       openSeconds: 10,
@@ -39,6 +48,8 @@ r.configure(config);
 sink.snapshot(
   Object.entries({
     "light.gate": "off",
+    "sensor.car_home_open_request": "false",
+    "sensor.car_home_close_request": "false",
     "binary_sensor.limit": "on",
     "binary_sensor.door": "off",
     "lock.entry": "locked",

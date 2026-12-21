@@ -18,6 +18,31 @@
       },
       "status": {
         "name": "Stan"
+      },
+      "error": {
+        "name": "Błąd"
+      },
+      "info": {
+        "name": "Informacja"
+      },
+      "autoclose_at": {
+        "name": "Planowane autozamykanie"
+      }
+    },
+    "switch": {
+      "disabled": {
+        "name": "Wyłącz sterowanie"
+      },
+      "autoclose_disabled": {
+        "name": "Wyłącz autozamykanie"
+      },
+      "geo_disabled": {
+        "name": "Wyłącz otwieranie przez {source}"
+      }
+    },
+    "number": {
+      "duration": {
+        "name": "Czas autozamykania (s)"
       }
     }
   }

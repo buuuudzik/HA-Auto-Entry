@@ -1,8 +1,10 @@
-# AutoEntry 0.1.1
+# AutoEntry 0.2.0
 
 [Polski](#polski) · [Deutsch](#deutsch) · [Español](#español) · [Français](#français) · [Italiano](#italiano) · [Português](#português)
 
-Read-only gate, door and wicket monitoring for Home Assistant. Runs locally on amd64 and aarch64. No actuator commands.
+Local gate, door and wicket control for Home Assistant on amd64 and aarch64. New and upgraded zones start with control and autoclose disabled. After updating, reinstall the integration and cards, restart Core and refresh the dashboard. Disable any overlapping Node-RED flows before enabling a zone.
+
+Choose a cover or self-resetting pulse outputs for a gate. For locks, opening means unlocking. Locking requires a closed contact. Global and zone disable switches suppress all commands through AutoEntry. GeoTrigger open requests take priority over closing. Choose individual pairs for per-source opening switches. State blockers remain active while matched. Pulse blockers expire after one second by default, then the full zone delay starts. Missing signals block closing within their selected scope. A failed autoclose creates a persistent notification and calls optional comma-separated notify services. The widgets show a local countdown from the scheduled timestamp. Manual actions require control permission for the target. Settings require an administrator or HA automation.
 
 [Install in Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
@@ -28,7 +30,20 @@ Lamp state changes within the last 3 seconds indicate movement, including a chan
 
 W integracji AutoEntry każda brama ma własne urządzenie z encjami **Stan** i **Pozycja bramy**. Pozycja oznacza procent zamknięcia od 0% (otwarta) do 100% (zamknięta).
 
-**Ograniczenia.** Tylko czujnik zamknięcia potwierdza 100%. Wartość 0% wynika z czasu. Pierwszy cykl częściowy może zaniżyć wynik nauki. Bez krańcówki otwarcia nie da się potwierdzić pełnego otwarcia ani pewnie wykryć każdej zmiany kierunku. Po restarcie przy niezamkniętej bramie lub po niejednoznacznym ruchu procent może być niedostępny do kolejnego zamknięcia. Nie używaj oszacowania jako zabezpieczenia. Wersja 0.1.1 wyłącznie monitoruje wejścia.
+**Ograniczenia.** Tylko czujnik zamknięcia potwierdza 100%. Wartość 0% wynika z czasu. Pierwszy cykl częściowy może zaniżyć wynik nauki. Bez krańcówki otwarcia nie da się potwierdzić pełnego otwarcia ani pewnie wykryć każdej zmiany kierunku. Po restarcie przy niezamkniętej bramie lub po niejednoznacznym ruchu procent może być niedostępny do kolejnego zamknięcia. Nie używaj oszacowania jako zabezpieczenia.
+
+### Sterowanie od wersji 0.2.0
+
+Po aktualizacji ponownie zainstaluj integrację i karty w AutoEntry, uruchom ponownie HA Core i odśwież dashboard. Jeśli AutoEntry jest już w integracjach, nie dodawaj go drugi raz. Nowe strefy i strefy przeniesione z 0.1.x mają domyślnie wyłączone sterowanie oraz autozamykanie. Przed włączeniem wyłącz odpowiadające im automatyzacje Node-RED. Przywracanie kopii odtwarza też ustawienia sterowania.
+
+1. W edycji bramy wybierz encję `cover` albo wyjścia impulsowe `button`, `input_button` lub `switch`. Dla `switch` AutoEntry wysyła tylko `turn_on`. Używaj wyłącznie przekaźników samoczynnie zwalniających styk. Przy nieznanym kierunku impuls cykliczny jest wstrzymany. Dla drzwi i furtek otwarcie oznacza odryglowanie. Ryglowanie wymaga potwierdzenia zamknięcia skrzydła.
+2. Wybierz pary GeoTrigger `sensor.*_open_request` i `sensor.*_close_request`. Zaznacz pojedyncze auta i lokalizatory, jeśli chcesz sterować nimi osobno. Nie dodawaj jednocześnie zbiorczego sygnału miejsca, bo może powtarzać żądania wyłączonego źródła. Tryb „Zamknij” pomija żądania otwarcia tego źródła. Wystarczy jedno aktywne żądanie otwarcia, by wstrzymać zamknięcie. Zamknięcie z GeoTrigger wymaga aktywnego żądania i sekundy bez konfliktu. Po włączeniu liczą się także już aktywne sygnały.
+3. Dodaj osobno każdą czujkę lub inną encję blokującą. W trybie **Stan** blokada trwa przez cały czas spełniania warunku i opcjonalny czas podtrzymania. `on`, `true` i `1` są rozpoznawane jako aktywne dla ustawienia `on`, a `off`, `false` i `0` dla ustawienia `off`. Możesz też wpisać własny stan. **Impuls** wygasa domyślnie po 1 s od zmiany stanu lub znacznika czasu encji `event`, nawet przy stałym `true`. Sama zmiana atrybutu nie odnawia impulsu. Po ostatniej blokadzie rusza pełny czas strefy. Przy czasie 60 s i impulsie 1 s zamknięcie nastąpi najwcześniej po 61 s.
+4. Odznacz „Blokuj tylko autozamykanie”, aby objąć także ręczne zamykanie i GeoTrigger. Brak danych blokuje zamykanie w wybranym zakresie. Dla fotokomórek używaj trybu **Stan** i blokowania wszystkich zamknięć. Blokady programu nie zastępują sprzętowych zabezpieczeń napędu i nie zatrzymują już rozpoczętego ruchu.
+5. Ustaw opóźnienie od 1 do 86400 s i opcjonalne akcje `notify.mobile_app_…` oddzielone przecinkiem. Włącz sterowanie strefą i w razie potrzeby autozamykanie. AutoEntry tworzy trwałe powiadomienie HA po błędzie wywołania, braku możliwości wykonania lub braku potwierdzenia. Czas na potwierdzenie wynosi dla zamka 30 s, dla bramy co najmniej 30 s i czas jazdy plus 10 s (domyślnie 70 s). Po niepowodzeniu nie ponawia impulsów w pętli.
+6. Włączenie przełącznika blokady ogólnej lub strefowej wyłącza komendy AutoEntry. Monitorowanie nadal działa. Wyłączenie samego autozamykania pozostawia ręczne komendy i GeoTrigger. Użytkownik karty musi mieć odczyt źródeł i prawo sterowania celem. Ustawienia automatyki zmienia administrator lub automatyzacja HA. Ikona ustawień na karcie otwiera listę encji. Blokady nie obejmują poleceń wysłanych z pominięciem AutoEntry.
+
+Sensory błędu i informacji podają bieżący powód blokady, np. wyłączone sterowanie, żądanie GeoTrigger lub nieznany kierunek impulsu. Sensor terminu jest typu `timestamp`. Bez planu ma stan `unknown`. Po restarcie i ponownym połączeniu czas liczony jest od nowa.
 
 ## Home Assistant
 
@@ -49,34 +64,42 @@ entry: brama_wjazdowa
 | --- | --- |
 | `sensor.auto_entry_brama_wjazdowa_status` | `closed`, `opening`, `opened`, `closing`, `moving`, `partial`, `not_closed`, `unknown` |
 | `sensor.auto_entry_brama_wjazdowa_percent_closed` | Gate position, 0% open to 100% closed, unavailable when undetermined |
+| `switch.auto_entry_disabled` | On blocks all AutoEntry commands |
+| `switch.auto_entry_brama_wjazdowa_disabled` | On blocks this zone |
+| `switch.auto_entry_brama_wjazdowa_autoclose_disabled` | On stops the timer |
+| `number.auto_entry_brama_wjazdowa_autoclose_duration` | 1–86400 s |
+| `switch.auto_entry_brama_wjazdowa_geo_car_dom_disabled` | On ignores this source’s open request |
+| `sensor.auto_entry_brama_wjazdowa_error` | OK or a short diagnostic |
+| `sensor.auto_entry_brama_wjazdowa_info` | Current activity or reason for waiting |
+| `sensor.auto_entry_brama_wjazdowa_autoclose_at` | Timestamp or unknown |
 | `sensor.auto_entry_drzwi_status` | `opened`, `closed`, `locked`, `unlocked`, `locking`, `unlocking`, `opening`, `jammed`, `unknown` |
 
 ## Deutsch
 
 [In Home Assistant installieren](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
-Repository hinzufügen, AutoEntry installieren und starten. Unter **Zugang hinzufügen** den Kontakt und den Zustand bei geschlossenem Zugang auswählen. Für Türen das Schloss, für Tore die Blinkleuchte wählen. Die letzte Änderung zählt 3 s als Bewegung. Öffnungs- und Schließzeiten eingeben oder leer lassen, vollständig öffnen, mindestens 3 s warten und vollständig schließen. Messung prüfen. Nur der Kontakt bestätigt 100 %. Ohne bekannte Richtung fehlt die Schätzung. Keine Steuerung. Unter Einstellungen Integration und Karten installieren, HA Core neu starten und AutoEntry hinzufügen. Die optionale JavaScript-Ressource und Karten stehen oben. Sicherungen lassen sich in den Einstellungen ablegen.
+Repository hinzufügen, AutoEntry installieren und starten. Unter **Zugang hinzufügen** den Kontakt und den Zustand bei geschlossenem Zugang auswählen. Für Türen das Schloss, für Tore die Blinkleuchte wählen. Die letzte Änderung zählt 3 s als Bewegung. Öffnungs- und Schließzeiten eingeben oder leer lassen, vollständig öffnen, mindestens 3 s warten und vollständig schließen. Messung prüfen. Nur der Kontakt bestätigt 100 %. Ohne bekannte Richtung fehlt die Schätzung. Steuerung und Automatik sind anfangs gesperrt. Cover oder Impulsausgänge wählen. GeoTrigger-Öffnen hat Vorrang. Ein Zustand sperrt dauerhaft, ein Impuls standardmäßig 1 s. Danach beginnt die Verzögerung. Fehler, Hinweise und Schließzeit erscheinen als Sensoren. Bei Fehlern meldet sich HA. Unter Einstellungen Integration und Karten installieren, HA Core neu starten und AutoEntry hinzufügen. Die optionale JavaScript-Ressource und Karten stehen oben. Sicherungen lassen sich in den Einstellungen ablegen.
 
 ## Español
 
 [Instalar en Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
-Añade el repositorio, instala e inicia AutoEntry. Elige el contacto y su estado de cierre. Usa una cerradura para puertas o una luz intermitente para portones. Cada cambio indica movimiento durante 3 s. Introduce los dos tiempos o deja los campos vacíos, abre totalmente, espera al menos 3 s y cierra por completo. Verifica los tiempos. Solo el contacto confirma el 100 %. Sin dirección conocida puede faltar la estimación. Solo lectura. Instala la integración y las tarjetas en Ajustes, reinicia HA Core y añade AutoEntry. Arriba encontrarás el recurso JavaScript y las tarjetas. Arrastra la copia a Ajustes para restaurarla.
+Añade el repositorio, instala e inicia AutoEntry. Elige el contacto y su estado de cierre. Usa una cerradura para puertas o una luz intermitente para portones. Cada cambio indica movimiento durante 3 s. Introduce los dos tiempos o deja los campos vacíos, abre totalmente, espera al menos 3 s y cierra por completo. Verifica los tiempos. Solo el contacto confirma el 100 %. Sin dirección conocida puede faltar la estimación. Control y cierre automático desactivados inicialmente. Elige cover o pulsos. Abrir con GeoTrigger tiene prioridad. El estado bloquea mientras esté activo y el pulso dura 1 s por defecto. Luego comienza la cuenta atrás. Hay sensores de error, información y hora prevista. HA avisa de fallos. Instala la integración y las tarjetas en Ajustes, reinicia HA Core y añade AutoEntry. Arriba encontrarás el recurso JavaScript y las tarjetas. Arrastra la copia a Ajustes para restaurarla.
 
 ## Français
 
 [Installer dans Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
-Ajoutez le dépôt, installez et démarrez AutoEntry. Sélectionnez le contact et son état fermé. Pour une porte ou un portillon, choisissez la serrure. Pour un portail, choisissez le feu clignotant. Chaque changement indique un mouvement pendant 3 s. Saisissez les deux durées ou laissez les champs vides, ouvrez entièrement, attendez au moins 3 s puis fermez entièrement. Vérifiez la mesure. Seul le contact confirme 100 %. Sans direction connue, le pourcentage peut manquer. Lecture seule. Installez l’intégration et les cartes dans les réglages, redémarrez HA Core et ajoutez AutoEntry. La ressource JavaScript et les cartes figurent ci-dessus. Déposez la sauvegarde dans les réglages pour la restaurer.
+Ajoutez le dépôt, installez et démarrez AutoEntry. Sélectionnez le contact et son état fermé. Pour une porte ou un portillon, choisissez la serrure. Pour un portail, choisissez le feu clignotant. Chaque changement indique un mouvement pendant 3 s. Saisissez les deux durées ou laissez les champs vides, ouvrez entièrement, attendez au moins 3 s puis fermez entièrement. Vérifiez la mesure. Seul le contact confirme 100 %. Sans direction connue, le pourcentage peut manquer. Commande et fermeture automatique désactivées par défaut. Choisissez cover ou des impulsions. L’ouverture GeoTrigger est prioritaire. Un état bloque tant qu’il reste actif, une impulsion pendant 1 s par défaut. Le délai démarre ensuite. Des capteurs indiquent erreur, activité et heure prévue. HA signale les échecs. Installez l’intégration et les cartes dans les réglages, redémarrez HA Core et ajoutez AutoEntry. La ressource JavaScript et les cartes figurent ci-dessus. Déposez la sauvegarde dans les réglages pour la restaurer.
 
 ## Italiano
 
 [Installa in Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
-Aggiungi il repository, installa e avvia AutoEntry. Scegli il contatto e lo stato di chiusura. Seleziona la serratura per porte e cancelletti oppure la luce lampeggiante per cancelli. Ogni variazione indica movimento per 3 s. Inserisci i due tempi oppure lascia i campi vuoti, apri completamente, attendi almeno 3 s e chiudi del tutto. Verifica la misura. Solo il contatto conferma il 100 %. Se la direzione è incerta può mancare la stima. Sola lettura. Installa integrazione e schede nelle impostazioni, riavvia HA Core e aggiungi AutoEntry. Risorsa JavaScript e schede sono indicate sopra. Trascina il backup nelle impostazioni per ripristinarlo.
+Aggiungi il repository, installa e avvia AutoEntry. Scegli il contatto e lo stato di chiusura. Seleziona la serratura per porte e cancelletti oppure la luce lampeggiante per cancelli. Ogni variazione indica movimento per 3 s. Inserisci i due tempi oppure lascia i campi vuoti, apri completamente, attendi almeno 3 s e chiudi del tutto. Verifica la misura. Solo il contatto conferma il 100 %. Se la direzione è incerta può mancare la stima. Controllo e chiusura automatica inizialmente disattivati. Scegli cover o impulsi. L’apertura GeoTrigger ha priorità. Lo stato blocca finché attivo, l’impulso per 1 s di default. Poi inizia il conto alla rovescia. I sensori mostrano errore, attività e ora prevista. HA segnala gli errori. Installa integrazione e schede nelle impostazioni, riavvia HA Core e aggiungi AutoEntry. Risorsa JavaScript e schede sono indicate sopra. Trascina il backup nelle impostazioni per ripristinarlo.
 
 ## Português
 
 [Instalar no Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
-Adicione o repositório, instale e inicie o AutoEntry. Selecione o contacto e o estado fechado. Escolha a fechadura para portas e portões pedonais ou a luz intermitente para portões. Cada alteração indica movimento durante 3 s. Introduza os dois tempos ou deixe os campos vazios, abra totalmente, espere pelo menos 3 s e feche completamente. Confirme a medição. Apenas o contacto confirma 100 %. Sem direção conhecida a estimativa pode ficar indisponível. Só leitura. Instale a integração e os cartões nas definições, reinicie o HA Core e adicione o AutoEntry. Veja acima o recurso JavaScript e os cartões. Arraste a cópia para as definições para a restaurar.
+Adicione o repositório, instale e inicie o AutoEntry. Selecione o contacto e o estado fechado. Escolha a fechadura para portas e portões pedonais ou a luz intermitente para portões. Cada alteração indica movimento durante 3 s. Introduza os dois tempos ou deixe os campos vazios, abra totalmente, espere pelo menos 3 s e feche completamente. Confirme a medição. Apenas o contacto confirma 100 %. Sem direção conhecida a estimativa pode ficar indisponível. Controlo e fecho automático desativados por predefinição. Escolha cover ou impulsos. A abertura GeoTrigger tem prioridade. O estado bloqueia enquanto ativo, o impulso durante 1 s por predefinição. Depois começa a contagem. Os sensores mostram erro, atividade e hora prevista. O HA avisa em caso de falha. Instale a integração e os cartões nas definições, reinicie o HA Core e adicione o AutoEntry. Veja acima o recurso JavaScript e os cartões. Arraste a cópia para as definições para a restaurar.

@@ -3,9 +3,14 @@
 import asyncio
 import json
 import logging
+from datetime import datetime
 
 import aiohttp
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from . import DOMAIN
@@ -42,31 +47,50 @@ class EntrySensor(SensorEntity):
         if row["kind"] == "percent_closed":
             self._attr_native_unit_of_measurement = "%"
             self._attr_state_class = SensorStateClass.MEASUREMENT
+        if row["kind"] == "autoclose_at":
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
         self.apply(row, connected)
 
     def apply(self, row, connected):
-        self._attr_icon = "mdi:percent" if row["kind"] == "percent_closed" else ICONS[row["type"]]
+        self._attr_icon = {
+            "percent_closed": "mdi:percent",
+            "error": "mdi:alert-circle-outline",
+            "info": "mdi:information-outline",
+            "autoclose_at": "mdi:clock-end",
+        }.get(row["kind"], ICONS[row["type"]])
         available = connected and row["value"] != "unavailable"
-        if getattr(self, "_value", None) == row["value"] and self.available == available:
+        if (
+            getattr(self, "_value", None) == row["value"]
+            and self.available == available
+        ):
             return
         self._value = row["value"]
         self._attr_native_value = self._value if available else None
+        if row["kind"] == "autoclose_at" and self._attr_native_value:
+            self._attr_native_value = datetime.fromisoformat(self._value)
         self._attr_available = available
         if self._in_hass:
             self.async_write_ha_state()
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
+    entry.runtime_data["sensor"] = (EntrySensor, async_add_entities)
+
+
+def start_stream(hass, entry):
     registry = er.async_get(hass)
     devices = dr.async_get(hass)
     live = {}
 
     def reconcile(view):
-        rows = view["entities"]
+        rows = view["entities"] + view.get("settings", [])
         wanted = {row["id"] for row in rows}
         owners = {(DOMAIN, row["device"]) for row in rows}
         for item in er.async_entries_for_config_entry(registry, entry.entry_id):
-            if item.platform == DOMAIN and f"{item.domain}.{item.unique_id}" not in wanted:
+            if (
+                item.platform == DOMAIN
+                and f"{item.domain}.{item.unique_id}" not in wanted
+            ):
                 registry.async_remove(item.entity_id)
         for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
             if not owners.intersection(device.identifiers):
@@ -75,23 +99,30 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 )
         for key in live.keys() - wanted:
             del live[key]
-        new = []
+        new = {domain: [] for domain in entry.runtime_data}
         for row in rows:
             key = row["id"]
             if key in live:
                 identity = (row["name"], row["type"])
                 if live[key]._identity != identity:
-                    device = devices.async_get_device(identifiers={(DOMAIN, row["device"])})
+                    device = devices.async_get_device(
+                        identifiers={(DOMAIN, row["device"])}
+                    )
                     if device:
-                        devices.async_update_device(device.id, name=row["name"], model=row["type"].title())
+                        devices.async_update_device(
+                            device.id, name=row["name"], model=row["type"].title()
+                        )
                     live[key]._identity = identity
                     live[key]._value = None
                 live[key].apply(row, view["connected"])
             else:
-                live[key] = EntrySensor(row, view["connected"])
-                new.append(live[key])
-        if new:
-            async_add_entities(new)
+                domain = key.split(".", 1)[0]
+                factory, _ = entry.runtime_data[domain]
+                live[key] = factory(row, view["connected"])
+                new[domain].append(live[key])
+        for domain, entities in new.items():
+            if entities:
+                entry.runtime_data[domain][1](entities)
 
     async def listen():
         timeout = aiohttp.ClientTimeout(total=None, sock_connect=5, sock_read=45)
@@ -101,7 +132,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 async with aiohttp.ClientSession(
                     connector=aiohttp.UnixConnector(path=path),
                     timeout=timeout,
-                    read_bufsize=2**20,
+                    read_bufsize=2**23,
                 ) as client:
                     async with client.get("http://localhost/entities") as response:
                         response.raise_for_status()

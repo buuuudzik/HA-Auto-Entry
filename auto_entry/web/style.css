@@ -248,3 +248,31 @@ code {
     font-size: 22px;
   }
 }
+.master {
+  margin: 0 0 18px;
+  font-weight: 650;
+}
+.automation {
+  border-top: 1px solid #d9e5e8;
+  padding-top: 12px;
+}
+.automation legend {
+  padding-right: 10px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.automation label {
+  overflow-wrap: anywhere;
+}
+.rule {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #c9dedc;
+  border-radius: 14px;
+  background: #f5faf9;
+  margin-bottom: 10px;
+}
+.rule button {
+  justify-self: end;
+}
