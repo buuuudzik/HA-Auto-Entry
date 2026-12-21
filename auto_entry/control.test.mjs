@@ -235,7 +235,9 @@ test("info and error distinguish global disable, GeoTrigger hold and missing blo
   assert.equal(row.error, "OK");
   assert.equal(row.autoAt, null);
   request(1, "open", false);
-  assert.equal(step(3).info, "GeoTrigger żąda zamknięcia");
+  assert.equal(step(3).info, "Trwa odliczanie do zamknięcia");
+  request(1, "close", true);
+  assert.equal(step(4).info, "GeoTrigger żąda zamknięcia");
 });
 test("duration edits do not replay an active GeoTrigger request", () => {
   const { step, e, calls, request } = setup({ geo });
@@ -271,7 +273,7 @@ test("two cars, release handoff and a new hold inside the closing delay", () => 
   step(30);
   assert.deepEqual(calls, ["open_cover", "close_cover"]);
 });
-test("last release closes even if GeoTrigger discarded the competing close request", () => {
+test("last release does not close with autoclose off and no explicit CLOSE", () => {
   const { step, calls, request } = setup({ geo, autocloseDisabled: true });
   request(0, "open", true);
   step(0);
@@ -284,7 +286,7 @@ test("last release closes even if GeoTrigger discarded the competing close reque
   step(3);
   step(4);
   step(8);
-  assert.deepEqual(calls, ["close_cover"]);
+  assert.deepEqual(calls, []);
 });
 test("missing GeoTrigger data never represents a release", () => {
   const { step, calls, request } = setup({ geo, autocloseDisabled: true });
@@ -484,6 +486,7 @@ test("presence interrupts GeoTrigger closing between the stop and restart", asyn
   request(0, "open", true);
   step(10, opening);
   request(0, "open", false);
+  request(0, "close", true);
   step(11, opening);
   step(12, opening);
   assert.deepEqual(calls, ["press"]);
@@ -594,7 +597,7 @@ function vehicleScenario(door, rules, id = carPair, disabled = false) {
     if (kind) current = { kind, time: sec * 1000, otherOpen };
     const active = ["D", "arrival"].includes(kind) || otherOpen;
     mock.states.set(id, { state:String(active), attributes:{ geo_trigger:true, auto_entry:current } });
-    mock.set(id.replace("_open_", "_close_"), String(!!kind && !active));
+    mock.set(id.replace("_open_", "_close_"), String(!!kind && kind !== "inside" && !active));
     return mock.step(sec, reading);
   };
   event(0, null, door ? { ...closed, lock:"locked" } : closed);
@@ -639,7 +642,8 @@ test("any car at the place locks on departure and unlocks once only on arrival p
   event(17,"arrival",locked);
   event(20,"parkHome",locked);
   step(21,unlocked);
-  assert.equal(step(22,unlocked).autoAt,27000);
+  assert.equal(step(22,unlocked).autoAt,null);
+  assert.equal(event(22,null,unlocked).autoAt,27000);
   step(23,locked);
   assert.deepEqual(calls,["lock","unlock"]);
 });
@@ -694,4 +698,82 @@ test("do not pulse a gate mid-opening on a car close or close through a blocker"
   assert.deepEqual(calls,[]);
   step(21);
   assert.deepEqual(calls,["close_cover"]);
+});
+
+test("return inside cancels delayed departure without reopening, even with a closed gate", () => {
+  for (const id of [carPair,"sensor.place_dom_open_request"]) {
+    const {event, step, calls, e} = vehicleScenario(false,undefined,id);
+    e.control.autocloseDisabled = true;
+    step(1);
+    event(2,"departure");
+    event(15,"inside");
+    step(20);
+    event(21,"inside",closed);
+    step(22,closed);
+    assert.deepEqual(calls,[]);
+    event(24,"D",closed);
+    assert.deepEqual(calls,["open_cover"]);
+  }
+});
+test("after release, a full quiet interval with no blockers is required per gate or door", () => {
+  for (const door of [false,true]) {
+    const { step, calls, request, set } = setup({
+      geo, blocks:[{...motion,mode:"level",seconds:0}],
+    },door);
+    const reading = door ? {...closed,lock:"unlocked"} : {};
+    set(motion.id,"off");
+    request(0,"open",true);
+    step(0,reading);
+    request(0,"open",false);
+    assert.equal(step(1,reading).autoAt,6000);
+    set(motion.id,"on");
+    assert.equal(step(5,reading).autoAt,null);
+    set(motion.id,"off");
+    assert.equal(step(8,reading).autoAt,13000);
+    step(12.99,reading);
+    assert.deepEqual(calls,[]);
+    step(13,reading);
+    assert.deepEqual(calls,[door ? "lock" : "close_cover"]);
+  }
+});
+test("inside cancels a queued approach open, then starts the configured countdown", () => {
+  const { event, calls, step } = vehicleScenario(false);
+  event(1,"arrival",{state:"unknown",closed:null});
+  event(2,"inside",closed);
+  step(3,closed);
+  assert.deepEqual(calls,[]);
+  assert.equal(event(4,"inside").autoAt,9000);
+  step(8.99);
+  assert.deepEqual(calls,[]);
+  step(9);
+  assert.deepEqual(calls,["close_cover"]);
+});
+test("an ignored car action and overlapping tracker request restart a door timer", () => {
+  const { event, step, e, request, calls } = vehicleScenario(true);
+  e.control.geo.push(geo[1]);
+  const unlocked = {...closed,lock:"unlocked"};
+  assert.equal(step(1,unlocked).autoAt,6000);
+  assert.equal(event(5,"D",unlocked).autoAt,null);
+  request(1,"open",true);
+  step(6,unlocked);
+  assert.equal(event(7,"inside",unlocked).autoAt,null);
+  request(1,"open",false);
+  assert.equal(step(10,unlocked).autoAt,15000);
+  assert.equal(event(14,"P",unlocked).autoAt,null);
+  assert.equal(event(20,null,unlocked).autoAt,25000);
+  step(24.99,unlocked);
+  assert.deepEqual(calls,[]);
+  step(25,unlocked);
+  assert.deepEqual(calls,["lock"]);
+});
+test("a new car event resets autoclose even without a level change", () => {
+  const {step,states,calls} = vehicleScenario(true);
+  const unlocked = {...closed,lock:"unlocked"};
+  assert.equal(step(1,unlocked).autoAt,6000);
+  states.set(carPair,{state:"false",attributes:{geo_trigger:true,auto_entry:{kind:"P",time:5000}}});
+  assert.equal(step(5,unlocked).autoAt,10000);
+  assert.equal(step(9,unlocked).autoAt,10000);
+  assert.deepEqual(calls,[]);
+  step(10,unlocked);
+  assert.deepEqual(calls,["lock"]);
 });

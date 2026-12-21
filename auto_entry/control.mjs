@@ -196,11 +196,13 @@ export function controller(ha, log = () => {}) {
       close = false,
       missing = false;
     const gate = e.type === "gate";
-    let vehicleHold = false;
+    let vehicleHold = false, otherHolder = false, geoBusy = false;
     m.seen ??= new Map();
     for (const g of c.geo) {
       const a = state(g.id),
         b = state(closeId(g.id));
+      // An assigned source can reset the timer without moving this entrance.
+      geoBusy ||= active(a) || active(b);
       missing ||=
         (!g.disabled && !active(a) && !inactive(a)) ||
         (!active(b) && !inactive(b));
@@ -221,6 +223,16 @@ export function controller(ha, log = () => {}) {
       }
       // Never infer an unlock from a generic gate OPEN or a restored HA snapshot.
       if (!event || attributes.geo_trigger !== true || !m.seen.has(g.id)) continue;
+      if (event.kind === "inside") {
+        if (token !== last && m.trip?.source === g.id &&
+            (m.trip.kind === "departure" || m.trip.action === "open")) {
+          log(e.id, "GeoTrigger.cancel", { action: m.trip.action, reason: "inside" });
+          m.trip = null;
+        }
+        // Another vehicle can still hold the gate; never send OPEN for this arrival.
+        if (gate && active(a) && event.otherOpen && !g.disabled) otherHolder = true;
+        continue;
+      }
       const rules = g.rules ?? journeyDefaults(gate);
       const action = rules[event.kind];
       if (gate && active(a) && !g.disabled && (action === "open" || event.otherOpen))
@@ -228,6 +240,8 @@ export function controller(ha, log = () => {}) {
       if (last == null || token === last || r.disabled ||
           !Number.isFinite(event.time) || event.time > now + 2000 ||
           now - event.time > 10000 || !["open", "close", "none"].includes(action)) continue;
+      // Attribute-only events also restart the full interval when both levels are low.
+      m.at = null;
       const wait = event.kind === "departure" && action === "close" ? rules.delay : 0;
       log(e.id, "GeoTrigger.event", { source:g.id, kind:event.kind, gear:event.gear,
         action:g.disabled && action === "open" ? "none" : action, wait });
@@ -239,10 +253,9 @@ export function controller(ha, log = () => {}) {
         if (event.kind === "arrival" || event.kind === "D") m.trip = null;
         continue;
       }
-      m.trip = { action, due: now + wait * 1000,
+      m.trip = { action, source: g.id, kind: event.kind, due: now + wait * 1000,
         expires: now + (action === "open" ? 5000 : (wait + 60) * 1000) };
       m.closeSince = null;
-      m.release = false;
       m.stoppedRequest = null;
     }
     const requests = c.geo.map(({ id, disabled }) => ({
@@ -255,18 +268,11 @@ export function controller(ha, log = () => {}) {
       m.inputs = inputs;
       log(e.id, requests.length ? "GeoTrigger" : "GeoTrigger.unassigned", { requests });
     }
-    // GeoTrigger can discard a close request while another source holds open.
-    // Only a confirmed release of the final holder is a closing edge.
-    if (r.disabled || missing || open || r.state === "unknown")
-      m.release = false;
-    else if (m.held && !m.stoppedRequest) m.release = true;
-    m.held = open && !r.disabled && !missing && r.state !== "unknown";
-    if (r.closed && (e.type === "gate" ? !r.moving : r.lock === "locked"))
-      m.release = false;
+    // A released OPEN only allows the normal quiet-time countdown to start.
     // A car event is a single command. Its release never generates the opposite
     // action (in particular, parking must not immediately relock the door).
     if (m.trip && (r.disabled || missing || now >= m.trip.expires ||
-        (m.trip.action === "close" && (open || vehicleHold ||
+        (m.trip.action === "close" && (open || vehicleHold || otherHolder ||
           (r.closed && (gate ? !r.moving : r.lock === "locked")))) ||
         (m.trip.action === "open" && (gate ? ["opening", "opened"].includes(r.state) :
           r.lock !== "locked" || !r.closed)))) {
@@ -274,7 +280,7 @@ export function controller(ha, log = () => {}) {
       m.trip = null;
     }
     open ||= vehicleHold || m.trip?.action === "open";
-    close = !!(close || m.release || m.trip?.action === "close");
+    close = !!(close || m.trip?.action === "close");
     if (m.trip?.due > now) r.departureAt = m.trip.due;
     const priority = open ? "open" : close ? "close" : null;
     if (m.stoppedRequest !== priority) m.stoppedRequest = null;
@@ -296,7 +302,7 @@ export function controller(ha, log = () => {}) {
       }
       return phase;
     });
-    r.blocked = open
+    r.blocked = open || otherHolder
       ? "held"
       : missing
         ? "missing"
@@ -334,7 +340,6 @@ export function controller(ha, log = () => {}) {
           m.closeSent = false;
         if (expired) {
           m.commandErrorUntil = now + 30000;
-          m.release = false;
         }
       }
     }
@@ -379,6 +384,7 @@ export function controller(ha, log = () => {}) {
       c.autocloseDisabled ||
       secured ||
       !stable ||
+      geoBusy ||
       priority ||
       m.pending ||
       missing ||
@@ -430,7 +436,6 @@ export function controller(ha, log = () => {}) {
       if (!cmd) throw Error("Action blocked");
       if (a === "stop") {
         m.stoppedRequest = priority;
-        m.release = false;
         m.trip = null;
       }
       if (cmd.cancel) {
@@ -492,7 +497,6 @@ export function controller(ha, log = () => {}) {
         const action = m.pending.action;
         const cmd = resume(action, c.cycle, undefined);
         if (!cmd.waiting) {
-          m.release = false;
           void dispatch(cmd, action, "resume").catch(() => {
             m.commandErrorUntil = Date.now() + 30000;
           });
@@ -563,7 +567,6 @@ export function controller(ha, log = () => {}) {
         if (!r.departureAt && !(m.trip && gate && r.moving) &&
             now - m.closeSince >= 1000 && actions.close) {
           send("close");
-          if (!m.pending) m.release = false;
           m.closeSent = true;
         }
       } else m.closeSince = null;
@@ -621,6 +624,7 @@ export function controller(ha, log = () => {}) {
       if (r.moving || secured) return r.state;
       if (!gate && !r.closed) return "leaf";
       if (gate && c.cycle && !c.close && m.next === "open") return "nextOpen";
+      if (geoBusy && !c.autocloseDisabled) return "geoBusy";
       if (m.at) return "scheduled";
       if (
         gate &&
@@ -677,6 +681,7 @@ export function controller(ha, log = () => {}) {
       autoAt: r.autoAt ? new Date(r.autoAt).toISOString() : null,
       geoOpen: open,
       geoClose: close,
+      geoBusy,
       departureAt: r.departureAt,
     };
     const snapshot = JSON.stringify(status);
