@@ -276,3 +276,7 @@ code {
 .rule button {
   justify-self: end;
 }
+
+#outputs .times {
+  align-items: start;
+}

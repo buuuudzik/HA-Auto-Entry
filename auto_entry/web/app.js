@@ -174,7 +174,7 @@ function edit(entry) {
  ${entity("contact")}<label>${t("closedWhen")}<select name="closedWhen">${options(Object.fromEntries(["off", "on", "open", "closed", "true", "false", "0", "1"].map((k) => [k, k])), e.closedWhen)}</select></label>
  <fieldset id="gate">${entity("lamp")}<div class="times">${["openSeconds", "closeSeconds"].map((k) => input(k, "number", `min="1" max="3600" step="any" placeholder="${t("auto")}"`)).join("")}</div>
  <small>${t("hint")}</small>${measured?.open ? `<strong>${t("learned")} ↑ ${measured.open.toFixed(1)} s ↓ ${measured.close.toFixed(1)} s</strong><label class="inline"><input type="checkbox" id="reset">${t("reset")}</label>` : ""}</fieldset>
- <fieldset id="outputs"><small>${t("pulse")}</small><div class="times">${["cover", "cycle", "open", "stop", "close"].map((k) => `<label>${t(k)}<input name="${k}" list="${k === "cover" ? "covers" : "pulses"}" value="${esc(control[k])}"></label>`).join("")}</div>
+ <fieldset id="outputs"><small>${t("pulse")}</small><div class="times">${["cover", "cycle", "open", "stop", "close"].map((k) => `<label>${t(k)}<input name="${k}" list="${k === "cover" ? "covers" : "pulses"}" value="${esc(control[k])}">${k === "cycle" ? `<small>${t("cycleHint")}</small>` : ""}</label>`).join("")}</div>
  <datalist id="covers">${choices(data.entities.filter((id) => id.startsWith("cover.")))}</datalist><datalist id="pulses">${choices(data.entities.filter((id) => /^(button|input_button|switch)\./.test(id) && !id.includes(".auto_entry_")))}</datalist></fieldset>
  <fieldset id="lock">${entity("lock")}</fieldset>
  <fieldset class="automation"><legend>${t("control")}</legend>

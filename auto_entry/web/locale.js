@@ -63,6 +63,8 @@ const strings = {
   unlock:
     "Unlock|Odrygluj|Entriegeln|Desbloquear|Déverrouiller|Sblocca|Destrancar",
   bolt: "Lock|Zarygluj|Verriegeln|Bloquear|Verrouiller|Blocca|Trancar",
+  cycleHint:
+    "Select the entity for a single Open / Stop / Close contact.|Wybierz encję wspólnego styku Otwórz / Stop / Zamknij.|Wähle die Entität für den gemeinsamen Kontakt Öffnen / Stopp / Schließen.|Elige la entidad del contacto único Abrir / Parar / Cerrar.|Sélectionnez l’entité du contact unique Ouvrir / Arrêter / Fermer.|Seleziona l’entità del contatto unico Apri / Stop / Chiudi.|Selecione a entidade do contacto único Abrir / Parar / Fechar.",
   cycle:
     "Cyclic pulse|Impuls cykliczny|Schrittimpuls|Impulso cíclico|Impulsion cyclique|Impulso ciclico|Impulso cíclico",
   blocks:

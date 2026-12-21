@@ -1,4 +1,4 @@
-# AutoEntry 0.2.0
+# AutoEntry 0.2.1
 
 [Polski](#polski) · [Deutsch](#deutsch) · [Español](#español) · [Français](#français) · [Italiano](#italiano) · [Português](#português)
 
