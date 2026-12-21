@@ -1,3 +1,4 @@
+import { checkAlerts, mobileAlerts } from "./mobile.mjs";
 import { checkedWeek } from "./web/week.js";
 import { vehicleSource, journeyDefaults, checkedJourney } from "./web/journey.js";
 import { translate } from "./web/locale.js";
@@ -64,6 +65,7 @@ export function controls(raw, gate) {
     )
   )
     throw Error("Invalid notification service");
+  if (raw.mobileAlerts !== undefined) c.mobileAlerts = checkAlerts(raw.mobileAlerts);
   c.notify = [...new Set(raw.notify)];
   if (!Array.isArray(raw.geo) || raw.geo.length > 32)
     throw Error("Invalid GeoTrigger list");
@@ -169,6 +171,7 @@ function blocking(rule, source, now, holds, index) {
 export function controller(ha, log = () => {}) {
   const memory = new Map();
   const call = (data) => ha.call("call_service", data);
+  const alerts = mobileAlerts(call,log);
   function update(e, r, states, now, config, language, learnedClose, tracker) {
     const c = e.control ?? defaults();
     // Adjusting the timer must not replay a held GeoTrigger request.
@@ -185,6 +188,7 @@ export function controller(ha, log = () => {}) {
           : tracker?.nextDirection === "opening"
             ? "open"
             : null;
+      m?.notice?.clear();
       m = { key, next };
       memory.set(e.id, m);
     }
@@ -349,6 +353,7 @@ export function controller(ha, log = () => {}) {
     const t = translate(
       config.language === "auto" ? language : config.language,
     );
+    if (m.alert?.update(r,now)) m.alert = null;
     const secured = r.closed && (gate || r.lock === "locked");
     if (r.state === "unknown") m.next = null;
     else if (r.closed && !r.moving) m.next = "open";
@@ -388,6 +393,22 @@ export function controller(ha, log = () => {}) {
       m.failed = false;
     }
     m.leafOpen = !r.closed;
+    const closeEnabled = c.mobileAlerts?.close && !r.disabled && !paused;
+    function clearProblem() {
+      m.notice?.clear();
+      m.notice = null;
+    }
+    function warnClose(reason) {
+      if (!closeEnabled || m.warned || memory.get(e.id)!==m) return;
+      m.warned = true;
+      m.notice = alerts.closeProblem(e,t("alertClose")+" · "+reason,now,r.autoAt ?? m.at);
+    }
+    m.warnClose = () => warnClose(t("commandError"));
+    if (secured || open || !closeEnabled) {
+      m.confirmClose = null;
+      m.warned = false;
+      clearProblem();
+    }
     function fail() {
       if (memory.get(e.id) !== m || !m.attempt) return;
       m.attempt = null;
@@ -403,7 +424,8 @@ export function controller(ha, log = () => {}) {
         },
       };
       void call(alert).catch(console.error);
-      for (const id of c.notify)
+      for (const id of c.notify.filter(id => !closeEnabled ||
+          ![...c.mobileAlerts.android,...c.mobileAlerts.ios].includes(id)))
         void call({
           domain: "notify",
           service: id.slice(7),
@@ -429,6 +451,7 @@ export function controller(ha, log = () => {}) {
       now < m.cooldown
     );
     if (detection) r.detection = detection;
+    const previousDeadline = m.at;
     if (eligible && detection) {
       detection.timer = detection.phase === "level" ? "paused" : "reset";
       m.restart = detection.motion ? "motion" : "signal";
@@ -467,9 +490,10 @@ export function controller(ha, log = () => {}) {
           actions[a] = cmd;
       }
     }
-    function reserve(a, token) {
+    function reserve(a, token, source = "manual") {
       const cmd = actions[a];
       if (!cmd) throw Error("Action blocked");
+      if (a !== "open" || cmd.reverse) m.alert = null;
       if (a === "stop") {
         m.stoppedRequest = priority;
         m.trip = null;
@@ -486,13 +510,19 @@ export function controller(ha, log = () => {}) {
       m.attempt = null;
       if (cmd.reverse) {
         m.pending = {
-          token,
+          token, source,
           action: a,
           after: now + 3000,
           expires: now + 30000,
         };
       }
       const physical = cmd.reverse ? "stop" : a;
+      if (closeEnabled) {
+        clearProblem();
+        m.warned = false;
+        m.confirmClose = physical === "close" ? now + c.mobileAlerts.seconds*1000 : null;
+      }
+      if (physical === "open" && !m.alert) m.alert = alerts.start(e,r,now,source,t);
       tracker?.command(physical, now);
       if (physical === "stop") m.stopUntil = now + 3000;
       else if (cmd.service_data.entity_id === c.cycle) m.next = null;
@@ -515,16 +545,21 @@ export function controller(ha, log = () => {}) {
         throw Error("Unsafe restart");
       }
       actions[action] = cmd;
-      return reserve(action);
+      return reserve(action, token, p.source);
     }
     m.resume = resume;
     function dispatch(cmd, action, source) {
       const details = { action, source, service: cmd.service, target: cmd.service_data.entity_id };
       log(e.id, "command.sent", details);
+      const attempt = m.alert, confirmation = m.confirmClose;
       const result = call(cmd);
       result.then(
         () => log(e.id, "command.accepted", details),
-        () => log(e.id, "command.failed", details),
+        () => {
+          if (confirmation && m.confirmClose === confirmation) warnClose(t("commandError"));
+          if (attempt && m.alert === attempt && memory.get(e.id) === m) attempt.fail();
+          log(e.id, "command.failed", details);
+        },
       );
       return result;
     }
@@ -543,7 +578,7 @@ export function controller(ha, log = () => {}) {
       if (!m.pending) for (const a of Object.keys(actions)) delete actions[a];
     }
     function send(a, auto = false) {
-      const cmd = reserve(a);
+      const cmd = reserve(a, undefined, planned ? "schedule" : "geo");
       if (m.trip?.action === a && !cmd.reverse) m.trip = null;
       for (const key of Object.keys(actions)) delete actions[key];
       if (auto)
@@ -677,6 +712,35 @@ export function controller(ha, log = () => {}) {
     }
     r.error = errorMessage();
     r.info = t(activity());
+    if (closeEnabled && !secured && !open) {
+      // A sustained obstacle can prevent the normal timer from even starting.
+      const blocked = r.blocked || r.autoBlocked || (!gate && !r.closed) ||
+        r.lock==="jammed" || r.state==="unknown" || missing;
+      if (blocked && !c.autocloseDisabled && !geoBusy && !r.moving && !m.pending)
+        m.blockDue ??= previousDeadline ?? now + c.duration*1000;
+      else m.blockDue = null;
+      const due = close && !r.departureAt && !m.stoppedRequest && !m.closeSent &&
+        !r.moving && !m.pending && !(now < m.cooldown);
+      const unconfirmed = m.confirmClose && (now >= m.confirmClose || r.lock==="jammed");
+      if (unconfirmed || m.failed || (m.blockDue && now>=m.blockDue) ||
+          (due && (blocked || !actions.close) && !m.confirmClose)) {
+        const reason = r.lock==="jammed" ? "jammed" :
+          r.closed == null || r.state==="unknown" || r.lock==="unknown" ? "noInput" :
+          lost ? "lostBlock" : missing ? "missing" :
+          r.autoBlocked ? "obstacle" : !gate && !r.closed ? "leaf" :
+          uncertain ? "uncertain" : gate && !c.close && !c.cover && !c.cycle ? "noOutput" :
+          gate && state(c.close || c.cover || c.cycle)==="unavailable" ? "noInput" :
+          unconfirmed || m.failed ? "alertUnconfirmed" : "noControl";
+        const devices = r.blockers.length && ["lostBlock","obstacle"].includes(reason)
+          ? " · "+r.blockers.join(", ") : "";
+        warnClose(t(reason)+devices);
+      }
+      // A new timer may be armed after an obstacle disappears. Withdraw the
+      // previous alert two seconds before the actual deadline, without retrying.
+      const retry = r.autoAt ?? r.departureAt ?? (m.closeSince != null && actions.close && !m.closeSent && !blocked ? m.closeSince+1000 : null);
+      m.notice?.reschedule(now,retry);
+      if (m.notice && (now>=m.notice.expires || (retry && now>=retry-2000))) clearProblem();
+    } else m.blockDue = null;
     // Only manual requests can repeat a directional command despite stale telemetry.
     // Never infer a different direction for a shared step-by-step relay.
     r.reasons = {};
@@ -714,6 +778,12 @@ export function controller(ha, log = () => {}) {
         r.reasons[action] = "automationPaused";
       }
     }
+    m.blockedClose = () => {
+      const reason = r.reasons.close;
+      if (!secured && !open && !r.moving && !actions.close &&
+          ["obstacle","missing","noControl","noInput","unsafePulse","cycleOffline"].includes(reason))
+        warnClose(t(reason));
+    };
     const status = {
       state: r.state,
       contact: state(e.contact) ?? "missing",
@@ -751,9 +821,13 @@ export function controller(ha, log = () => {}) {
       for (const id of memory.keys())
         if (!entries.some((e) => e.id === id)) memory.delete(id);
     },
+    stop: alerts.stop,
+    blockedClose: id => memory.get(id)?.blockedClose?.(),
     commandFailed(id) {
       const m = memory.get(id);
       if (m) {
+        if (m.confirmClose) m.warnClose();
+        m.alert?.fail();
         m.pending = null;
         m.commandErrorUntil = Date.now() + 30000;
       }

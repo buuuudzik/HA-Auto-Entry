@@ -27,11 +27,12 @@ function setup(opts = {}, door = false) {
     set(geo[i].id.replace("open_request", a + "_request"), String(v));
   for (const i of [0, 1])
     for (const a of ["open", "close"]) request(i, a, false);
-  const calls = [], logs = [];
+  const calls = [], logs = [], notifications = [];
   const ctrl = controller({
     async call(type, cmd) {
       assert.equal(type, "call_service");
       calls.push(cmd.service);
+      if (cmd.domain==="notify") notifications.push(cmd.service_data);
     },
   }, (id, event, details) => logs.push({ id, event, ...details }));
   const config = { language: "pl" };
@@ -40,7 +41,7 @@ function setup(opts = {}, door = false) {
     ctrl.update(e, row, states, sec * 1000, config);
     return row;
   }
-  return { step, calls, logs, set, request, config, e, ctrl, states };
+  return { step, calls, notifications, logs, set, request, config, e, ctrl, states };
 }
 const closed = { closed: true, state: "closed" };
 test("global and local disable suppress actions, GeoTrigger and timers", () => {
@@ -844,4 +845,108 @@ test("unreliable vehicle cancels queued departure even after the level cleared",
   assert.equal(event(3,"unreliable").departureAt,undefined);
   event(16,null);
   assert.deepEqual(calls,[]);
+});
+
+const phone = {enabled:true, close:true, start:"motion", success:true, failure:true,
+  seconds:20, android:["notify.mobile_app_fake"], ios:[], sources:["geo","schedule","manual"]};
+test("opening signals use feedback, separate vibration patterns and never repeat on polls",()=>{
+  const {step,ctrl,notifications}=setup({mobileAlerts:phone});
+  step(1,closed);
+  ctrl.reserve("drive","open","test");
+  assert.equal(notifications.length,0);
+  step(2,{state:"opening",moving:true});
+  step(3,{state:"opening",moving:true});
+  step(10);
+  step(11);
+  assert.deepEqual(notifications.map(n=>n.data.vibrationPattern),["0, 180, 160, 180, 160, 180","0, 300"]);
+  assert.match(notifications[1].message,/Otwarte/);
+});
+test("door success requires actual unlock, accepted command alone times out once",()=>{
+  const {step,ctrl,notifications}=setup({mobileAlerts:{...phone,start:"request"}},true);
+  const locked={...closed,lock:"locked"};
+  step(1,locked);
+  ctrl.reserve("drive","open","test");
+  step(5,locked);
+  ctrl.reserve("drive","open","again");
+  step(21,locked);
+  step(22,locked);
+  assert.deepEqual(notifications.map(n=>n.data.vibrationPattern),["0, 180, 160, 180, 160, 180","0, 1500"]);
+  ctrl.reserve("drive","open","new");
+  step(23,{...closed,lock:"unlocked"});
+  assert.match(notifications.at(-1).message,/Odryglowane/);
+});
+test("cancel and disabled source do not leave a pending failure",()=>{
+  const {step,ctrl,notifications}=setup({mobileAlerts:{...phone,sources:["manual"]},geo});
+  step(1,closed);
+  ctrl.reserve("drive","open","id");
+  step(4,{state:"opening",moving:true});
+  ctrl.reserve("drive","stop","stop");
+  step(40,closed);
+  assert.equal(notifications.length,1);
+  const other=setup({mobileAlerts:{...phone,sources:["manual"]},geo});
+  other.request(1,"open",true);
+  other.step(1,closed);
+  other.step(3);
+  assert.equal(other.notifications.length,0);
+});
+test("close obstacle alert is cleared two seconds before the next timer without extra pulses",()=>{
+  const block={...motion,mode:"level",seconds:0};
+  const {step,notifications,set,calls}=setup({mobileAlerts:phone,blocks:[block]});
+  set(block.id,"true");
+  step(1);
+  step(6);
+  step(7);
+  assert.equal(notifications.length,1);
+  assert.equal(notifications[0].data.vibrationPattern,"0, 1500");
+  set(block.id,"false");
+  assert.equal(step(8).autoAt,13000);
+  step(10.9);
+  assert.equal(notifications.length,1);
+  step(11);
+  assert.equal(notifications[1].message,"clear_notification");
+  assert.equal(notifications[1].data.tag,notifications[0].data.tag);
+  step(13);
+  assert.deepEqual(calls,["mobile_app_fake","mobile_app_fake","close_cover"]);
+});
+test("failed lock alert respects known upcoming autoclose and reports a jam",()=>{
+  const {step,ctrl,notifications}=setup({mobileAlerts:phone,duration:60},true);
+  const row={...closed,lock:"unlocked"};
+  step(1,row);
+  ctrl.reserve("drive","close","test");
+  assert.equal(step(3,row).autoAt,63000);
+  step(5,{...row,lock:"jammed"});
+  assert.match(notifications[0].message,/Zacięty/);
+  assert.equal(notifications[0].data.timeout,56);
+  step(8,{...row,lock:"locked"});
+  assert.equal(notifications.at(-1).message,"clear_notification");
+});
+test("mobile recipients are explicit and a phone cannot receive both profiles",()=>{
+  for (const bad of [{android:[]},{ios:phone.android},{android:["notify.notify"]},{seconds:0}])
+    assert.throws(()=>controls({...defaults(),mobileAlerts:{...phone,...bad}},true));
+  assert.deepEqual(controls({...defaults(),mobileAlerts:phone},true).mobileAlerts,phone);
+});
+test("an alert is extended silently when the next attempt becomes known later",()=>{
+  const block={...motion,mode:"level",seconds:0};
+  const {step,notifications,set}=setup({geo,mobileAlerts:phone,duration:600,blocks:[block]});
+  set(block.id,"true");
+  step(0);
+  step(600);
+  set(block.id,"false");
+  assert.equal(step(610).autoAt,1210000);
+  assert.equal(notifications[1].data.timeout,598);
+  assert.equal(notifications[1].data.alert_once,true);
+  step(1208);
+  assert.equal(notifications[2].message,"clear_notification");
+});
+test("iOS clears its own tag after three minutes and never sends an Android pattern",t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const {step,ctrl,notifications}=setup({mobileAlerts:{...phone,android:[],ios:["notify.mobile_app_test"]}});
+  step(1,closed);
+  ctrl.reserve("drive","open","test");
+  step(2);
+  assert.equal(notifications[0].data.push.sound,"default");
+  assert.equal(notifications[0].data.vibrationPattern,undefined);
+  t.mock.timers.tick(180000);
+  assert.equal(notifications[1].message,"clear_notification");
+  assert.equal(notifications[1].data.tag,notifications[0].data.tag);
 });

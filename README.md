@@ -1,4 +1,6 @@
-# AutoEntry 0.3.6
+# AutoEntry 0.3.7
+
+**Phone alerts** are opt-in per entrance. Enter separate Android and iOS mobile_app actions. Choose command or detected motion for the first alert. Only the open gate or unlocked lock status confirms success. Closing problems can be enabled independently. AutoEntry clears the warning two seconds before a scheduled retry. Alerts never initiate another attempt.
 
 **Block for 1 h** and **Disable for today** inhibit all AutoEntry actuation for one entrance, including STOP, dashboard actions and command selects. They do not halt an already moving gate. Administrators can resume from the card. Deadlines survive restarts. Today ends at midnight in Home Assistant time.
 
@@ -10,7 +12,7 @@ Cards show the gate lamp on the right post and the lock on closed doors. Motion 
 
 [Polski](#polski) · [Deutsch](#deutsch) · [Español](#español) · [Français](#français) · [Italiano](#italiano) · [Português](#português)
 
-Local gate, door and wicket control for Home Assistant on amd64 and aarch64. New zones and zones migrated from 0.1.x start with control and autoclose disabled. For 0.3.6 reinstall the integration and cards, restart Home Assistant Core and refresh the dashboard. Each entrance has a command selector. Gates accept `open`, `stop` and `close`. Locks accept `open` (unlock) and `close` (lock). Accepted dashboard commands also update the command selector. Acknowledgements ending in `_received` do not confirm physical movement. A shared cyclic contact supports all three gate actions. A dedicated close input takes precedence. GeoTrigger holds override conflicting user commands. Every command from a linked car or tracker resets autoclose. The full delay starts once all requests and blockers clear, if enabled. Explicit close commands work independently. Disable any overlapping Node-RED flows before enabling a zone.
+Local gate, door and wicket control for Home Assistant on amd64 and aarch64. New zones and zones migrated from 0.1.x start with control and autoclose disabled. For 0.3.7 reinstall the integration and cards, restart Home Assistant Core and refresh the dashboard. Each entrance has a command selector. Gates accept `open`, `stop` and `close`. Locks accept `open` (unlock) and `close` (lock). Accepted dashboard commands also update the command selector. Acknowledgements ending in `_received` do not confirm physical movement. A shared cyclic contact supports all three gate actions. A dedicated close input takes precedence. GeoTrigger holds override conflicting user commands. Every command from a linked car or tracker resets autoclose. The full delay starts once all requests and blockers clear, if enabled. Explicit close commands work independently. Disable any overlapping Node-RED flows before enabling a zone.
 
 Choose a cover or self-resetting pulse outputs for a gate. For locks, opening means unlocking. Automatic locking requires a closed contact. Dashboard buttons can repeat direct commands even with stale readings. Check the door before locking manually. A shared relay will not pulse if it could trigger a different action. Global and zone disable switches suppress all commands through AutoEntry. GeoTrigger open requests take priority over closing. Choose individual pairs for per-source opening switches. Presence rules apply per entrance to timers and GeoTrigger closing. Invert a detector to block on false or invert an event window to permit closure only during that window. State blockers remain active while matched. Pulse blockers expire after one second by default, then the full zone delay starts. Missing signals block closing within their selected scope. A failed autoclose creates a persistent notification and calls optional comma-separated notify services. The widgets show a local countdown from the scheduled timestamp. Manual actions require control permission for the target. Settings require an administrator or HA automation. The card gear opens per-entry controls for admins, including autoclose, delay in seconds and GeoTrigger modes. Active requests can take effect on save. A walking figure shows detected motion.
 
@@ -42,7 +44,7 @@ W integracji AutoEntry każda brama ma własne urządzenie z encjami **Stan** i 
 
 **Ograniczenia.** Tylko czujnik zamknięcia potwierdza 100%. Wartość 0% wynika z czasu. Pierwszy cykl częściowy może zaniżyć wynik nauki. Bez krańcówki otwarcia nie da się potwierdzić pełnego otwarcia ani pewnie wykryć każdej zmiany kierunku. Po restarcie przy niezamkniętej bramie lub po niejednoznacznym ruchu procent może być niedostępny do kolejnego zamknięcia. Nie używaj oszacowania jako zabezpieczenia.
 
-### Sterowanie w wersji 0.3.6
+### Sterowanie w wersji 0.3.7
 
 Podczas oczekiwania na wykonanie polecenia GeoTrigger sensor informacji wejścia udostępnia atrybut `geo_wait`. Aktualizacja integracji jest potrzebna do rejestrowania tego okresu na mapie GeoTrigger. Utrata wiarygodnej pozycji auta anuluje oczekujące polecenie tego źródła.
 
@@ -66,6 +68,14 @@ Po aktualizacji zainstaluj ponownie integrację i karty w AutoEntry, uruchom pon
 6. Włączenie przełącznika blokady ogólnej lub strefowej wyłącza komendy AutoEntry. Monitorowanie nadal działa. Wyłączenie samego autozamykania pozostawia ręczne komendy i GeoTrigger. Użytkownik karty musi mieć odczyt źródeł i prawo sterowania celem. Ustawienia automatyki zmienia administrator lub automatyzacja HA. Koło zębate na karcie otwiera ustawienia wejścia. Administrator może zmienić sterowanie, autozamykanie, opóźnienie w sekundach i tryb każdego źródła GeoTrigger. Aktywne żądania mogą zostać wykonane po zapisaniu. Animowana postać pokazuje wykryty ruch. Blokady nie obejmują poleceń wysłanych z pominięciem AutoEntry.
 
 Sensory błędu i informacji podają bieżący powód blokady, np. wyłączone sterowanie, żądanie GeoTrigger lub nieznany kierunek impulsu. Sensor terminu jest typu `timestamp`. Bez planu ma stan `unknown`. Po restarcie i ponownym połączeniu czas liczony jest od nowa.
+
+### Powiadomienia na telefon
+
+W edytorze wejścia rozwiń **Powiadomienia na telefon**. Obie opcje są domyślnie wyłączone. Wpisz akcje `notify.mobile_app_…` dla Androida i iOS, po przecinku. Nie używaj tej samej akcji na obu listach. Dotychczasowe pole powiadomień o błędzie autozamykania jest niezależne.
+
+- **Otwieranie lub odryglowanie** dotyczy poleceń AutoEntry. Wybierz źródła, pierwszy sygnał, potwierdzenie i brak potwierdzenia. Dla bramy domyślnym początkiem jest wykryte otwieranie po zwolnieniu kontaktronu. Dla drzwi jest nim zlecenie odryglowania, ponieważ nie każdy zamek raportuje stan przejściowy. Sukces wymaga stanu otwarcia bramy wyznaczonego przez AutoEntry albo potwierdzenia z zamka. Ustaw limit dłuższy od pełnego ruchu i czasu ustania impulsów lampy. Domyślna wartość wynosi 45 s.
+- **Problem z zamknięciem lub ryglowaniem** obejmuje m.in. zacięcie zamka, niedomknięte drzwi, przeszkodę, niedostępny sygnał lub brak potwierdzenia. Przy długotrwałej blokadzie autozamykania ostrzeżenie pojawia się po upływie ustawionego czasu zamknięcia. Bez terminu ponowienia komunikat domyślnie wygasa po 180 s. Po zaplanowaniu następnej próby aplikacja wycofuje go 2 s wcześniej, a po potwierdzonym zamknięciu od razu. Powiadomienia nie zlecają dodatkowych ruchów.
+- Android otrzymuje trzy impulsy po 180 ms na początku, jeden 300 ms po sukcesie i jeden 1500 ms przy problemie. Rzeczywiste wibracje zależą od ustawień kanału w telefonie. iOS otrzymuje zwykłe powiadomienia z domyślnym dźwiękiem. Usunięcie powiadomienia wymaga łączności z telefonem.
 
 ### Jeden styk Otwórz / Stop / Zamknij
 
@@ -122,9 +132,11 @@ Obie karty domyślnie ukrywają wersje. Aby pokazać wersję karty i integracji,
 
 ## Deutsch
 
+Handyhinweise pro Eingang für Öffnung, Bestätigung und Schließprobleme. Android- und iOS-Aktionen getrennt eintragen.
+
 Die Karten zeigen die Leuchte am rechten Torpfosten und das Schloss an geschlossenen Türen. Bewegung kann den Timer anhalten oder zurücksetzen. Nach der Freigabe beginnt die volle Wartezeit.
 
-Version 0.3.6 benötigt die aktualisierte Integration und einen Neustart von HA Core. Ein Impulskontakt genügt. Die Entität command akzeptiert open, stop und close. Nach der letzten GeoTrigger-Freigabe wird nach einer Sekunde geschlossen, sofern keine neue Öffnungsanforderung oder Sperre vorliegt.
+Version 0.3.7 benötigt die aktualisierte Integration und einen Neustart von HA Core. Ein Impulskontakt genügt. Die Entität command akzeptiert open, stop und close. Nach der letzten GeoTrigger-Freigabe wird nach einer Sekunde geschlossen, sofern keine neue Öffnungsanforderung oder Sperre vorliegt.
 
 [In Home Assistant installieren](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
@@ -132,9 +144,11 @@ Repository hinzufügen, AutoEntry installieren und starten. Unter **Zugang hinzu
 
 ## Español
 
+Activa por entrada los avisos de apertura, confirmación y problemas de cierre. Separa las acciones de Android e iOS.
+
 Las tarjetas muestran la luz en el poste derecho y el candado en las puertas cerradas. El movimiento puede pausar o reiniciar el cierre automático. Al terminar el bloqueo empieza el plazo completo.
 
-En 0.3.6 actualiza la integración y reinicia HA Core. Basta un contacto cíclico. La entidad command acepta open, stop y close. Al liberarse la última solicitud de apertura de GeoTrigger, el cierre se solicita tras un segundo salvo que llegue otra solicitud de apertura o un bloqueo.
+En 0.3.7 actualiza la integración y reinicia HA Core. Basta un contacto cíclico. La entidad command acepta open, stop y close. Al liberarse la última solicitud de apertura de GeoTrigger, el cierre se solicita tras un segundo salvo que llegue otra solicitud de apertura o un bloqueo.
 
 [Instalar en Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
@@ -142,9 +156,11 @@ Añade el repositorio, instala e inicia AutoEntry. Elige el contacto y su estado
 
 ## Français
 
+Activez par entrée les alertes d’ouverture, de confirmation et de problème de fermeture. Séparez les actions Android et iOS.
+
 Les cartes affichent le feu sur le pilier droit et le cadenas sur les portes fermées. Un mouvement peut suspendre ou réinitialiser le décompte. Le délai complet repart à la levée du blocage.
 
-Pour la version 0.3.6, réinstallez l’intégration et redémarrez HA Core. Un contact cyclique suffit. La commande accepte open, stop et close. Une seconde après la fin de la dernière demande d’ouverture GeoTrigger, la fermeture est demandée sauf nouvelle demande d’ouverture ou blocage.
+Pour la version 0.3.7, réinstallez l’intégration et redémarrez HA Core. Un contact cyclique suffit. La commande accepte open, stop et close. Une seconde après la fin de la dernière demande d’ouverture GeoTrigger, la fermeture est demandée sauf nouvelle demande d’ouverture ou blocage.
 
 [Installer dans Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
@@ -152,9 +168,11 @@ Ajoutez le dépôt, installez et démarrez AutoEntry. Sélectionnez le contact e
 
 ## Italiano
 
+Attiva per ogni ingresso gli avvisi di apertura, conferma e problemi di chiusura. Separa le azioni Android e iOS.
+
 Le schede mostrano la luce sul montante destro e il lucchetto sulle porte chiuse. Il movimento può sospendere o azzerare il conto alla rovescia. Al termine del blocco riparte il tempo completo.
 
-Per la versione 0.3.6 aggiorna l’integrazione e riavvia HA Core. Basta un contatto ciclico. Il comando accetta open, stop e close. La chiusura viene richiesta un secondo dopo la fine dell’ultima richiesta di apertura GeoTrigger, salvo nuovi blocchi o richieste di apertura.
+Per la versione 0.3.7 aggiorna l’integrazione e riavvia HA Core. Basta un contatto ciclico. Il comando accetta open, stop e close. La chiusura viene richiesta un secondo dopo la fine dell’ultima richiesta di apertura GeoTrigger, salvo nuovi blocchi o richieste di apertura.
 
 [Installa in Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
@@ -162,9 +180,11 @@ Aggiungi il repository, installa e avvia AutoEntry. Scegli il contatto e lo stat
 
 ## Português
 
+Ative por entrada os avisos de abertura, confirmação e problemas de fecho. Separe as ações Android e iOS.
+
 Os cartões mostram a luz no pilar direito e o cadeado nas portas fechadas. O movimento pode suspender ou reiniciar a contagem. Após o desbloqueio, começa o intervalo completo.
 
-Na versão 0.3.6 atualize a integração e reinicie o HA Core. Basta um contacto cíclico. A entidade command aceita open, stop e close. O fecho é pedido um segundo após terminar o último pedido de abertura GeoTrigger, salvo novo pedido de abertura ou bloqueio.
+Na versão 0.3.7 atualize a integração e reinicie o HA Core. Basta um contacto cíclico. A entidade command aceita open, stop e close. O fecho é pedido um segundo após terminar o último pedido de abertura GeoTrigger, salvo novo pedido de abertura ou bloqueio.
 
 [Instalar no Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 

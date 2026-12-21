@@ -176,6 +176,70 @@ async function save(config) {
     busy = false;
   }
 }
+function mobileEditor(control, type) {
+  const box = $("#mobile-alerts");
+  const cfg = control.mobileAlerts ?? {
+    enabled:false, close:false, start:type==="gate"?"motion":"request",
+    success:true, failure:true, seconds:45, sources:["geo","manual","schedule"],
+    android:[], ios:[],
+  };
+  const toggle = (id,label,on) =>
+    `<label class="inline"><input type="checkbox" id="ma-${id}" ${on?"checked":""}>${label}</label>`;
+  const sourceNames = {geo:"GeoTrigger",manual:t("alertManual"),schedule:t("week")};
+  let services=[];
+  try {
+    services=Object.keys(window.parent.document.querySelector("home-assistant")?.hass?.services?.notify ?? {})
+      .filter(id=>id.startsWith("mobile_app_")).map(id=>"notify."+id);
+  } catch {}
+  box.innerHTML=`<summary>${t("alertTitle")} <small></small></summary>
+    <div class="mobile-panel">
+      ${toggle("open",t("alertOpen"),cfg.enabled)}
+      <div id="ma-stages">
+        <label>${t("alertStart")}<select id="ma-start">${options({motion:t("alertMotion"),request:t("alertRequest"),off:t("off")},cfg.start)}</select></label>
+        ${toggle("success",t("alertSuccess"),cfg.success)}
+        ${toggle("failure",t("alertUnconfirmed"),cfg.failure)}
+        <strong>${t("alertSources")}</strong>
+        ${Object.entries(sourceNames).map(([id,label])=>toggle(id,label,cfg.sources.includes(id))).join("")}
+      </div>
+      ${toggle("close",t("alertClose"),cfg.close)}
+      <div id="ma-phones">
+        <label>${t("alertTimeout")}<input type="number" id="ma-seconds" min="1" max="86400" required value="${cfg.seconds}"></label>
+        <datalist id="ma-services">${services.map(id=>`<option value="${esc(id)}"></option>`).join("")}</datalist>
+        ${["android","ios"].map((id,i)=>`<label>${i?"iOS":"Android"}<input list="ma-services" id="ma-${id}" value="${esc(cfg[id].join(", "))}" placeholder="notify.mobile_app_…"></label>`).join("")}
+        <small>${t("alertPhones")}</small>
+        <small>${t("alertPatterns")}</small>
+      </div>
+    </div>`;
+  const get=id=>$("#ma-"+id);
+  const on=id=>get(id).checked;
+  const phones=id=>get(id).value.split(/[,\s]+/).filter(Boolean);
+  function sync() {
+    const active=on("open")||on("close");
+    box.querySelector("summary small").textContent=active?t("on"):t("off");
+    get("stages").hidden=!on("open");
+    get("phones").hidden=!active;
+    get("seconds").disabled=!active;
+  }
+  box.addEventListener("change",sync);
+  sync();
+  return () => {
+    const enabled=on("open"), close=on("close");
+    if (!enabled && !close && !control.mobileAlerts) return;
+    const android=phones("android"), ios=phones("ios");
+    const start=get("start").value, success=on("success"), failure=on("failure");
+    const sources=Object.keys(sourceNames).filter(on);
+    if (((enabled || close) && !(android.length+ios.length)) ||
+        [...android,...ios].some(id=>!/^notify\.mobile_app_[a-z0-9_]+$/.test(id)) ||
+        android.some(id=>ios.includes(id)) || (enabled && (!sources.length || (start==="off" && !success && !failure)))) {
+      box.open=true;
+      $("#issue").textContent=t("alertCheck");
+      box.scrollIntoView({block:"nearest"});
+      return null;
+    }
+    return {enabled,close,android,ios,start,success,failure,sources,
+      seconds:get("seconds").disabled?cfg.seconds:get("seconds").valueAsNumber};
+  };
+}
 function edit(entry) {
   const e = entry ?? { type: "gate", closedWhen: "off" };
   const input = (key, kind = "text", extra = "") =>
@@ -228,6 +292,7 @@ function edit(entry) {
  <details id="week"></details>
  <b>${t("blocks")}</b><datalist id="truth">${choices(["on", "off", "true", "false", "home", "not_home", "open", "closed"])}</datalist><div id="rules"></div>
  <button type="button" id="add-rule">${icon("add")}${t("signal")}</button>
+ <details id="mobile-alerts"></details>
  <label>${t("notify")}<input name="notify" value="${esc(control.notify.join(", "))}" placeholder="notify.mobile_app_…, notify.…"></label>
  <b>GeoTrigger</b>
  ${pairs.length ? `<div class="geo-help" id="geo-help">
@@ -257,6 +322,7 @@ function edit(entry) {
  ${entry ? `<code>select.auto_entry_${e.id}_command<br>sensor.auto_entry_${e.id}_status<br>${e.type === "gate" ? "sensor.auto_entry_" + e.id + "_percent_closed<br>" : ""}sensor.auto_entry_${e.id}_error<br>sensor.auto_entry_${e.id}_info<br>sensor.auto_entry_${e.id}_autoclose_at<br>type: custom:auto-entry-zone<br>entry: ${e.id}</code>` : ""}
  </div><div class="editor-foot"><div id="issue" role="alert"></div><div class="buttons">${entry ? `<button id="remove" type="button">${t("remove")}</button>` : ""}<button id="cancel" type="button">${t("cancel")}</button><button class="primary">${t("save")}</button></div></div></form>`;
   const form = $("form");
+  const readMobile = mobileEditor(control,e.type);
   const readWeek = weekEditor($("#week"), e, data.config.entries, t, esc);
   function addRule(rule) {
     const box = document.createElement("section");
@@ -354,6 +420,8 @@ function edit(entry) {
   function change() {
     const gate = form.elements.type.value === "gate";
     if (lastGate !== gate) {
+      if (!control.mobileAlerts && lastGate !== undefined)
+        $("#ma-start").value = gate ? "motion" : "request";
       for (const section of form.querySelectorAll(".journey")) section.remove();
       setupJourneys(form, gate === (e.type === "gate") ? control.geo : [], gate, t);
       lastGate = gate;
@@ -393,7 +461,10 @@ function edit(entry) {
     event.preventDefault();
     const row = Object.fromEntries(new FormData(form));
     const list = (k) => row[k].split(/[,\s]+/).filter(Boolean);
+    const mobileAlerts = readMobile();
+    if (mobileAlerts === null) return;
     row.control = {
+      mobileAlerts,
       disabled: !!row.disabled,
       autocloseDisabled: !!row.autocloseDisabled,
       duration: Number(row.duration),

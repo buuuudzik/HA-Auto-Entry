@@ -25,7 +25,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.3.6",
+        "version": "0.3.7",
         "connected": result["connected"],
         "statuses": [
             {
@@ -109,6 +109,11 @@ async def run_command(hass, entry_id, action, context, user=None, widget=False):
     if not widget and action in row.get("manualOnly", []):
         raise ActionBlocked("blocked")
     if action not in row.get("actions", {}):
+        if action == "close" and (user is None or user.is_admin) and not row.get("pauseUntil"):
+            async with session.post("http://localhost/failed", json={
+                "id": entry_id, "blockedClose": True,
+            }):
+                pass
         raise ActionBlocked(row.get("reasons", {}).get(action, "blocked"))
     cmd = row["actions"][action]
     target = cmd["service_data"]["entity_id"]

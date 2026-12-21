@@ -244,7 +244,11 @@ export function createRuntime({ ha, file }) {
   timer.unref();
   return {
     logs: () => history.slice(),
-    commandFailed({ id }) {
+    commandFailed({ id, blockedClose }) {
+      if (blockedClose) {
+        ctrl.blockedClose(id);
+        return;
+      }
       log(id, "manual.failed");
       ctrl.commandFailed(id);
       refresh();
@@ -412,7 +416,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.3.6" &&
+          (await ha.call("auto_entry/status")).version === "0.3.7" &&
           subscriptions.size > 0
         );
       } catch {
@@ -420,6 +424,7 @@ export function createRuntime({ ha, file }) {
       }
     },
     stop() {
+      ctrl.stop();
       clearInterval(timer);
       disconnect?.();
     },

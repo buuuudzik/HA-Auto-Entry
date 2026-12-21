@@ -430,3 +430,12 @@ dialog:has(.entry-editor) {
   .editor-head h2{margin-bottom:5px;font-size:15px}
   .editor-head .types label{padding-block:5px}
 }
+
+#mobile-alerts { padding:12px; border:1px solid #c8dfe0; background:#f6faf9; border-radius:14px; min-width:0 }
+#mobile-alerts summary { cursor:pointer; font-weight:700; color:#075f56 }
+#mobile-alerts summary small { float:right; border-radius:20px; background:#d9f3ea; padding:1px 9px; color:#126c63 }
+.mobile-panel,#ma-stages,#ma-phones { display:grid; gap:11px; grid-template-columns:minmax(0,1fr) }
+.mobile-panel { padding-top:14px }
+#ma-stages,#ma-phones { padding:12px; background:white; border:1px solid #dfeaed; border-radius:10px }
+.mobile-panel>.inline { font-weight:700 }
+.mobile-panel label.inline { display:grid; grid-template-columns:18px 1fr; align-items:center }
