@@ -6,6 +6,10 @@ export const esc = (s) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const paths = {
+  person:
+    "M16 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0M6 12l3-4 4-1 3 5h4M13 8l-2 6 5 3 1 5M11 14l-3 6-5 1M2 5h5M1 9h3",
+  pause: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M10 9v6m4-6v6",
+  restart: "M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l3 2",
   gear: "M10 2h4l.6 2.8 2 .9 2.5-1.4 2.3 3.4-2 2 .3 2.2 2.4 1.7-1.3 3.8-3-.2-1.5 1.6-.3 2.9H8l-.4-2.9-1.5-1.6-2.9.2L2 13.6l2.4-1.7.3-2.2-2-2L5 4.3l2.5 1.4 2-.9ZM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
   clock: "M21 13a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 8v5l3 2M9 1h6",
   shield: "M12 2l8 3v6q0 7-8 11-8-4-8-11V5ZM8 12l3 3 5-6",
@@ -98,7 +102,7 @@ function landscape() {
     ${tree(13, 96, 1.12)}${tree(30, 91, 0.76)}${tree(302, 93, 1.22)}${tree(281, 91, 0.67)}
     <path fill="#6ab39a" d="M0 105V78q10-14 22-4 14-16 31 1 22-8 26 15v15Zm320 0V70q-12-10-24 0-17-9-25 7-25-3-27 21v7Z"/>`;
 }
-function entrance(r) {
+function entrance(r, t) {
   const gate = r.type === "gate",
     door = r.type === "door";
   const known = gate ? r.percent != null : r.closed != null;
@@ -157,7 +161,26 @@ function entrance(r) {
   }
   if (!known)
     art += `<rect width="320" height="132" fill="#d6e2e8" opacity=".83"/><circle cx="160" cy="66" r="21" fill="#526776"/><text x="160" y="75" font-size="26" text-anchor="middle" fill="white">?</text>`;
-  return `<svg class="scene" style="background:${door ? "#f2eade" : "#def2f6"}" viewBox="0 0 320 132" aria-hidden="true">${art}</svg>`;
+  let label = "";
+  if (door && r.closed && ["locked", "unlocked", "open"].includes(r.lock)) {
+    const locked = r.lock === "locked";
+    label = esc(t(locked ? "locked" : "unlocked"));
+    art += `<g transform="translate(160 85)" data-lock="${locked ? "locked" : "unlocked"}">
+      <circle r="16" fill="#143d46" opacity=".94"/>
+      <path d="${locked ? "M-5-2v-3a5 5 0 0 1 10 0v3" : "M-5-2v-3a5 5 0 0 1 10 0"}" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+      <rect x="-8" y="-2" width="16" height="12" rx="3" fill="${locked ? "#6debc4" : "#ffca62"}"/>
+      <path d="M0 3v3" stroke="#143d46" stroke-linecap="round" stroke-width="3"/></g>`;
+  }
+  if (gate && r.lamp) {
+    const lit = r.lamp === "lit";
+    label = esc(t("lamp") + " · " + t(r.lamp));
+    art += `<g transform="translate(284 32)"><title>${label}</title>
+      ${lit ? '<circle cy="-8" r="17" fill="#ffbc27" opacity=".27"/><path d="M0-19v-5M-10-16l-4-4M10-16l4-4M-12-8h-5M12-8h5" stroke="#dc7900" stroke-width="2.4" stroke-linecap="round"/>' : ""}
+      <path d="M-7-3v-6a7 7 0 0 1 14 0v6Z" fill="${lit ? "#ffb400" : "#91a4af"}" stroke="${lit ? "#c06400" : "#445a69"}" stroke-width="1.5"/>
+      <rect x="-9" y="-4" width="18" height="4" rx="1" fill="#243d4a"/>
+      ${r.lamp === "unknown" ? '<text y="-5" text-anchor="middle" fill="#142d39" font-size="12" font-weight="bold">?</text>' : '<path d="M-4-8q0-5 4-5" stroke="white" fill="none" stroke-width="2" stroke-linecap="round"/>'}</g>`;
+  }
+  return `<svg class="scene" style="background:${door ? "#f2eade" : "#def2f6"}" viewBox="0 0 320 132" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${art}</svg>`;
 }
 export async function execute(hass, btn) {
   btn.disabled = true;
@@ -191,16 +214,29 @@ function controls(r, t) {
   const duration =
     r.duration % 60 === 0 ? r.duration / 60 + " min" : r.duration + " s";
   const idle = r.autocloseDisabled || r.autoBlocked || r.disabled || r.blocked;
+  const d = r.detection;
+  const paused = d?.timer === "paused";
+  const badge =
+    d && d.phase !== "tail"
+      ? `<span class="tag motion">${icon(d.motion ? "person" : "info")}${t(d.motion ? "detected" : "signal")}</span>`
+      : "";
+  const reason = d?.timer
+    ? t(paused ? (d.motion ? "pauseMotion" : "pauseTimer") : "resetTimer")
+    : r.autoAt && r.restartedBy
+      ? t(r.restartedBy === "motion" ? "afterMotion" : "afterSignal")
+      : "";
   const info = r.autoBlocked && !r.info ? t("autoBlocked") : r.info;
-  return `<div class="chips"><span class="clock ${idle ? "idle" : ""} ${remaining != null && remaining <= 10 ? "alert" : ""}">${icon("clock")}${t("autoClose")} · ${r.autocloseDisabled ? t("off") : remaining != null ? time + ' · <span data-due="' + Number(r.autoAt) + '">' + remaining + " s</span>" : duration}</span>
+  return `<div class="chips"><span class="clock ${idle ? "idle" : ""} ${remaining != null && remaining <= 10 ? "alert" : ""}">${icon(paused ? "pause" : reason ? "restart" : "clock")}${t("autoClose")} · ${r.autocloseDisabled ? t("off") : remaining != null ? time + ' · <span data-due="' + Number(r.autoAt) + '">' + remaining + " s</span>" : duration}</span>
+  ${badge}
   ${r.blocked === "held" ? `<span class="tag motion">${icon("pin")}GeoTrigger</span>` : ""}</div>
   ${r.error && r.error !== "OK" ? `<div class="note alert">${icon("alert")}${esc(r.error)}</div>` : ""}
-  ${info && info !== t(r.state) && info !== t("autoOff") && info !== t("scheduled") ? `<div class="note">${icon("info")}${esc(info)}</div>` : ""}
+  ${reason ? `<div class="note">${icon(paused ? "pause" : "restart")}${reason}</div>` : ""}
+  ${info && !(reason && ["autoBlocked", "obstacle"].some((k) => info === t(k))) && info !== t(r.state) && info !== t("autoOff") && info !== t("scheduled") ? `<div class="note">${icon("info")}${esc(info)}</div>` : ""}
   ${r.blockers?.length ? `<small>${esc(r.blockers.join(", "))}</small>` : ""}
   <div class="actions">${(gate ? ["open", "stop", "close"] : ["close", "open"])
     .map((a) => {
       const k = gate ? a : a === "open" ? "unlock" : "bolt";
-      return `<button data-entry="${esc(r.id)}" data-action="${a}" ${actions.includes(a) ? "" : "disabled"}>${icon(k === "bolt" ? "lock" : k)}${t(k)}</button>`;
+      return `<button data-entry="${esc(r.id)}" data-action="${a}" ${actions.includes(a) ? "" : "disabled"}>${r.type === "door" && !r.closed ? "" : icon(k === "bolt" ? "lock" : k)}${t(k)}</button>`;
     })
     .join("")}</div>`;
 }
@@ -219,21 +255,22 @@ export function card(r, t, admin = false) {
           : r.lock === "jammed" || r.closed === false
             ? "alert"
             : "";
+  const hideLock = r.type === "door" && !r.closed;
   const mark = working
     ? "spinner"
     : safe
       ? "shield"
       : r.state === "unknown"
         ? "info"
-        : r.lock === "unlocked"
+        : !hideLock && r.lock === "unlocked"
           ? "unlock"
           : r.type;
   const lock = r.lock === "open" ? "opened" : r.lock || "unknown";
   return `<div class="ae"><div class="headline">${icon(r.type)}<strong>${esc(r.name)}</strong>
  ${admin ? `<button class="gear" title="${t("settings")}" aria-label="${t("settings")}" data-settings="${esc(r.id)}">${icon("gear")}</button>` : ""}</div>
- ${entrance(r)}
+ ${entrance(r, t)}
  <div class="metric"><span class="tag ${tone}">${icon(mark)}${t(gate || working || r.lock === "jammed" ? r.state : r.closed == null ? "unknown" : r.closed ? "closed" : "opened")}</span>
- ${gate ? `<b>${t("percent")} · ${r.percent == null ? "—" : r.percent + "%"}</b>` : `<b>${icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>
+ ${gate ? `<b>${t("percent")} · ${r.percent == null ? "—" : r.percent + "%"}</b>` : `<b>${hideLock ? "" : icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>
  ${gate ? `<div class="bar"><div data-hinge="${esc(r.id || r.type)}-bar" style="transform:scaleX(${(r.percent ?? 0) / 100})"></div></div>` : ""}
  ${controls(r, t)}</div>`;
 }

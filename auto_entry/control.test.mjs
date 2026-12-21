@@ -504,3 +504,27 @@ test("inversion is validated and persisted in a backup", () => {
     controls({ ...c, blocks: [{ ...eventRule, inversed: "false" }] }, true),
   );
 });
+
+test("motion feedback follows the hold, tail and full restarted timer", () => {
+  const { step, set, e } = setup({
+    blocks: [{ ...motion, mode: "level", seconds: 2 }],
+  });
+  set(motion.id, "off");
+  assert.equal(step(0).autoAt, 5000);
+  set(motion.id, "on");
+  assert.deepEqual(step(1).detection, {
+    motion: true,
+    phase: "level",
+    timer: "paused",
+  });
+  set(motion.id, "off");
+  assert.equal(step(2).detection.phase, "tail");
+  const row = step(4);
+  assert.equal(row.restartedBy, "motion");
+  assert.equal(row.autoAt, 9000);
+  set(motion.id, "unknown");
+  assert.equal(step(5).detection, undefined);
+  e.control.autocloseDisabled = true;
+  set(motion.id, "on");
+  assert.equal(step(6).detection.timer, undefined);
+});

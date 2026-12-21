@@ -135,7 +135,7 @@ function blocking(rule, source, now, holds, index) {
       : Date.parse(source.last_changed);
     if (!Number.isFinite(stamp) || stamp > now) return true;
     const recent = now - stamp < duration;
-    return rule.inversed ? !recent : recent;
+    return rule.inversed ? !recent : recent && "pulse";
   }
   const v = String(raw).toLowerCase(),
     expected = rule.value.toLowerCase();
@@ -148,7 +148,7 @@ function blocking(rule, source, now, holds, index) {
   if (rule.mode === "level") {
     if (match) {
       holds.set(index, Infinity);
-      return true;
+      return "level";
     }
     if (holds.get(index) === Infinity) holds.set(index, now + duration);
   } else if (match) {
@@ -156,7 +156,9 @@ function blocking(rule, source, now, holds, index) {
     if (!Number.isFinite(stamp)) return true;
     holds.set(index, Math.max(holds.get(index) ?? 0, stamp + duration));
   }
-  return now < (holds.get(index) ?? 0);
+  return (
+    now < (holds.get(index) ?? 0) && (rule.mode === "pulse" ? "pulse" : "tail")
+  );
 }
 
 export function controller(ha) {
@@ -211,9 +213,22 @@ export function controller(ha) {
     const priority = open ? "open" : close ? "close" : null;
     if (m.stoppedRequest !== priority) m.stoppedRequest = null;
     m.holds ??= new Map();
-    const blockers = c.blocks.filter((rule, index) =>
-      blocking(rule, states.get(rule.id), now, m.holds, index),
-    );
+    // Fail-safe blocks return true without claiming a detection.
+    let detection;
+    r.detectionSources = c.blocks.map(({ id }) => id);
+    const blockers = c.blocks.filter((rule, index) => {
+      const source = states.get(rule.id);
+      const phase = blocking(rule, source, now, m.holds, index);
+      if (typeof phase === "string") {
+        const motion =
+          ["motion", "occupancy", "presence"].includes(
+            source?.attributes?.device_class,
+          ) || /(?:motion|occupancy|presence|ruch|pir\b|pir_)/i.test(rule.id);
+        if (!detection || phase === "level" || detection.phase === "tail")
+          detection = { phase, motion };
+      }
+      return phase;
+    });
     r.blocked = open
       ? "held"
       : missing
@@ -293,21 +308,28 @@ export function controller(ha) {
     const stable = gate
       ? r.moving === false
       : r.lock === "unlocked" || r.lock === "jammed";
-    if (
+    const eligible = !(
       r.disabled ||
       c.autocloseDisabled ||
       secured ||
       !stable ||
       priority ||
       m.pending ||
-      r.autoBlocked ||
-      r.blocked ||
+      missing ||
       m.attempt ||
       m.failed ||
       now < m.cooldown
-    )
-      m.at = null;
-    else m.at ??= now + c.duration * 1000;
+    );
+    if (detection) r.detection = detection;
+    if (eligible && detection) {
+      detection.timer = detection.phase === "level" ? "paused" : "reset";
+      m.restart = detection.motion ? "motion" : "signal";
+    } else if (!eligible || r.autoBlocked) m.restart = null;
+    if (!eligible || r.autoBlocked || r.blocked) m.at = null;
+    else {
+      m.at ??= now + c.duration * 1000;
+      if (m.restart) r.restartedBy = m.restart;
+    }
     const actions = {};
     const ready = (cmd) => {
       const id = cmd.service_data.entity_id;

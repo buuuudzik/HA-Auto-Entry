@@ -40,6 +40,7 @@ const demo = () => [
     name: t("gate"),
     percent: 62,
     moving: true,
+    lamp: "lit",
     duration: 60,
   },
   {
@@ -57,6 +58,7 @@ const demo = () => [
     lock: "unlocked",
     duration: 60,
     autoBlocked: true,
+    detection: { motion: true, phase: "level", timer: "paused" },
     name: t("wicket"),
   },
 ];

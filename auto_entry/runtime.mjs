@@ -123,6 +123,15 @@ export function createRuntime({ ha, file }) {
         name: e.name,
         entities,
         ...reading,
+        ...(e.type === "gate" && e.lamp
+          ? {
+              lamp: ["on", "true", "1"].includes(signal?.state)
+                ? "lit"
+                : ["off", "false", "0"].includes(signal?.state)
+                  ? "off"
+                  : "unknown",
+            }
+          : {}),
       };
       if (connected)
         ctrl.update(
@@ -314,7 +323,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.2.2" &&
+          (await ha.call("auto_entry/status")).version === "0.2.3" &&
           subscriptions.size > 0
         );
       } catch {

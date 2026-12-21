@@ -23,7 +23,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.2.2",
+        "version": "0.2.3",
         "connected": result["connected"],
         "statuses": [
             {
@@ -46,6 +46,7 @@ def card_view(result, user):
                         "lock",
                         "percent",
                         "moving",
+                        "lamp",
                         "error",
                         "info",
                         "disabled",
@@ -58,6 +59,14 @@ def card_view(result, user):
                     )
                     if key in status
                 },
+                **({
+                    key: status[key]
+                    for key in ("detection", "restartedBy")
+                    if key in status
+                } if user.is_admin or all(
+                    user.permissions.check_entity(entity, POLICY_READ)
+                    for entity in status.get("detectionSources", [])
+                ) else {}),
             }
             for status in result["statuses"]
             if user.is_admin

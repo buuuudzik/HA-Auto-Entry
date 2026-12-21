@@ -8,6 +8,13 @@ export const languages = {
   pt: "Português",
 };
 const strings = {
+  lit: "On|Wł.|An|Encendida|Allumé|Accesa|Ligada",
+  detected: "Motion detected|Wykryto ruch|Bewegung erkannt|Movimiento detectado|Mouvement détecté|Movimento rilevato|Movimento detetado",
+  pauseTimer: "Countdown paused until the signal clears|Odliczanie wstrzymane do ustania sygnału|Countdown pausiert bis zum Signalende|Cuenta pausada hasta que cese la señal|Décompte suspendu jusqu’à la fin du signal|Conto sospeso fino alla fine del segnale|Contagem suspensa até ao fim do sinal",
+  pauseMotion: "Countdown paused until motion stops|Odliczanie wstrzymane do ustania ruchu|Countdown pausiert bis die Bewegung endet|Cuenta pausada hasta que cese el movimiento|Décompte suspendu jusqu’à la fin du mouvement|Conto sospeso fino alla fine del movimento|Contagem suspensa até cessar o movimento",
+  resetTimer: "Countdown reset · waiting for release|Odliczanie zresetowane · trwa blokada|Countdown zurückgesetzt · gesperrt|Cuenta reiniciada · bloqueo activo|Décompte réinitialisé · blocage actif|Conto azzerato · blocco attivo|Contagem reiniciada · bloqueio ativo",
+  afterMotion: "Countdown restarted after motion|Po wykryciu ruchu odliczanie ruszyło od nowa|Countdown nach Bewegung neu gestartet|Cuenta reiniciada tras el movimiento|Décompte relancé après mouvement|Conto riavviato dopo il movimento|Contagem reiniciada após movimento",
+  afterSignal: "Countdown restarted after signal|Po sygnale odliczanie ruszyło od nowa|Countdown nach Signal neu gestartet|Cuenta reiniciada tras la señal|Décompte relancé après signal|Conto riavviato dopo il segnale|Contagem reiniciada após o sinal",
   inverse:
     "Invert signal|Odwróć sygnał|Signal invertieren|Invertir señal|Inverser le signal|Inverti segnale|Inverter sinal",
   inverseHelp:
