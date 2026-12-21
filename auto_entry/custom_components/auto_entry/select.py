@@ -2,7 +2,9 @@
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.exceptions import Unauthorized
-from . import run_command
+from homeassistant.core import callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from . import DOMAIN, run_command
 from .setting import Setting
 
 
@@ -29,6 +31,22 @@ class Command(Setting, SelectEntity):
             self._attr_current_option = "idle"
         super().apply(row, connected)
 
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.async_on_remove(async_dispatcher_connect(
+            self.hass, f"{DOMAIN}_received_{self._entry_id}", self.record_command
+        ))
+
+    @callback
+    def record_command(self, option, context):
+        if option not in self._commands:
+            return
+        self.async_set_context(context)
+        self._attr_current_option = option
+        self.async_write_ha_state()
+        self._attr_current_option = option + "_received"
+        self.async_write_ha_state()
+
     async def async_select_option(self, option):
         # Acknowledgements are never interpreted as new commands.
         if option not in self._commands:
@@ -39,10 +57,7 @@ class Command(Setting, SelectEntity):
             user = await self.hass.auth.async_get_user(context.user_id)
             if not user:
                 raise Unauthorized()
-        self._attr_current_option = option
-        self.async_write_ha_state()
-        self._attr_current_option = option + "_received"
-        self.async_write_ha_state()
+        self.record_command(option, context)
         await run_command(self.hass, self._entry_id, option, context, user)
 
 

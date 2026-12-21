@@ -237,9 +237,20 @@ export async function execute(hass, btn) {
 function controls(r, t) {
   if (r.duration == null) return "";
   const gate = r.type === "gate";
-  const actions = Array.isArray(r.actions)
-    ? r.actions
-    : Object.keys(r.actions || {});
+  // Colour is a suggestion, independent of which commands the server offers.
+  const suggested = gate
+    ? r.moving || ["opening", "closing", "moving"].includes(r.state)
+      ? "stop"
+      : r.state === "closed"
+        ? "open"
+        : ["opened", "not_closed", "partial"].includes(r.state)
+          ? "close"
+          : null
+    : r.lock === "locked"
+      ? "open"
+      : ["unlocked", "open"].includes(r.lock)
+        ? "close"
+        : null;
   const time = r.autoAt
     ? new Date(r.autoAt).toLocaleTimeString([], {
         hourCycle: "h23",
@@ -276,18 +287,8 @@ function controls(r, t) {
   <div class="actions">${(gate ? ["open", "stop", "close"] : ["close", "open"])
     .map((a) => {
       const k = gate ? a : a === "open" ? "unlock" : "bolt";
-      const preferred =
-        actions.includes(a) &&
-        (gate
-          ? a === "stop"
-            ? r.moving
-            : a === "open"
-              ? !["opened", "opening"].includes(r.state)
-              : !r.closed && r.state !== "closing"
-          : a === "open"
-            ? r.lock !== "unlocked"
-            : r.lock !== "locked");
-      return `<button data-entry="${esc(r.id)}" data-action="${a}" ${!r.id ? "disabled" : preferred ? "data-preferred" : ""}>${r.type === "door" && !r.closed ? "" : icon(k === "bolt" ? "lock" : k)}${t(k)}</button>`;
+      const preferred = a === suggested;
+      return `<button type="button" data-entry="${esc(r.id)}" data-action="${a}" ${!r.id ? "disabled" : preferred ? "data-preferred" : ""}>${r.type === "door" && !r.closed ? "" : icon(k === "bolt" ? "lock" : k)}${t(k)}</button>`;
     })
     .join("")}</div>`;
 }
@@ -324,7 +325,7 @@ export function card(r, t, admin = false) {
  ${gate ? `<b>${t("percent")} · ${r.percent == null ? "—" : r.percent + "%"}</b>` : `<b>${hideLock ? "" : icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>
  ${gate ? `<div class="bar"><div data-hinge="${esc(r.id || r.type)}-bar" style="transform:scaleX(${(r.percent ?? 0) / 100})"></div></div>` : ""}
  ${controls(r, t)}
- ${r.feedback ? `<div role="status" class="note ${r.feedback.failure ? "alert" : ""}">${icon(r.feedback.failure ? "alert" : "info")}${esc(t(r.feedback.message))}</div>` : ""}</div>`;
+ ${r.feedback ? `<div role="status" class="note ${r.feedback.failure ? "alert" : ""}">${icon(r.feedback.failure ? "alert" : "info")}${["waitingLock", "noLock", "noUnlock"].includes(r.feedback.message) ? esc(t("sent")) + " · " : ""}${esc(t(r.feedback.message))}</div>` : ""}</div>`;
 }
 class AutoEntry extends HTMLElement {
   constructor() {
@@ -527,16 +528,10 @@ class AutoEntry extends HTMLElement {
                     ? timestamp
                     : r.autoAt;
                 const feedback = this.feedback.get(r.id);
-                const actions = feedback?.pending
-                  ? r.actions.filter((a) => a !== feedback.action)
-                  : r.actions;
-                return (
-                  card({ ...r, autoAt, actions, feedback }, t, admin) +
-                  settings(r)
-                );
+                return card({ ...r, autoAt, feedback }, t, admin) + settings(r);
               })
               .join("")
-      }</ha-card>`,
+      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.2.5 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
     );
   }
   getCardSize() {

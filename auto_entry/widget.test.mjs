@@ -117,3 +117,32 @@ test("a click inside a shadow root sends exactly one command despite stale statu
     assert.equal(element.feedback.get("door").message, "waitingLock");
   }
 });
+
+test("one suggested action at most, even if HA offers every command", () => {
+  for (const [type, state, expected] of [
+    ["door", "locked", "open"],
+    ["door", "unlocked", "close"],
+    ["door", "jammed", null],
+    ["door", "unknown", null],
+    ["wicket", "unlocking", null],
+    ["gate", "closed", "open"],
+    ["gate", "opened", "close"],
+    ["gate", "partial", "close"],
+    ["gate", "opening", "stop"],
+    ["gate", "closing", "stop"],
+    ["gate", "unknown", null],
+  ]) {
+    const html = render({
+      type,
+      state,
+      lock: state,
+      id: "entry",
+      actions: ["open", "close", "stop"],
+    });
+    const preferred = [
+      ...html.matchAll(/data-action="(\w+)" data-preferred/g),
+    ].map((m) => m[1]);
+    assert.deepEqual(preferred, expected ? [expected] : []);
+    assert.doesNotMatch(html, /<button[^>]*disabled/);
+  }
+});

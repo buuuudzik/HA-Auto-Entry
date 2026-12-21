@@ -121,6 +121,8 @@ const strings = {
   commandBusy: "Previous command in progress|Poprzednie polecenie jest w toku|Voriger Befehl läuft|Orden anterior en curso|Commande précédente en cours|Comando precedente in corso|Comando anterior em curso",
   noControl: "No output configured for this action|Brak wyjścia dla tej komendy|Kein Ausgang für diesen Befehl|Sin salida para esta acción|Aucune sortie pour cette action|Nessuna uscita per questo comando|Sem saída para esta ação",
   unsafePulse: "Shared relay could trigger a different action|Wspólny przekaźnik mógłby wykonać inną komendę. Sprawdź ruch bramy.|Gemeinsames Relais könnte anders schalten|El relé común podría ejecutar otra acción|Le relais commun pourrait déclencher une autre action|Il relè comune potrebbe eseguire un’altra azione|O relé comum pode executar outra ação",
+  cardVersion: "Card|Karta|Karte|Tarjeta|Carte|Scheda|Cartão",
+  integrationVersion: "Integration|Integracja|Integration|Integración|Intégration|Integrazione|Integração",
   sending: "Sending…|Wysyłanie…|Senden…|Enviando…|Envoi…|Invio…|A enviar…",
   sent: "Command accepted|Polecenie przyjęte|Befehl angenommen|Orden aceptada|Commande acceptée|Comando accettato|Comando aceite",
   waitingLock: "Waiting for lock confirmation…|Czekam na potwierdzenie zamka…|Warte auf Schloss…|Esperando confirmación…|Attente de confirmation…|In attesa di conferma…|A aguardar confirmação…",

@@ -133,7 +133,11 @@ async def run(home):
         await change("switch.auto_entry_door_disabled", "turn_off")
         hass.services.async_register("lock", "unlock", fake_cover)
         assert await manual("restricted", "door") == "unauthorized"
+        assert hass.states.get(door_command).state == "idle"
         assert await manual("user", "door") == {}
+        ack = hass.states.get(door_command)
+        assert ack.state == "open_received"
+        assert ack.context.user_id == users["user"].id
         assert commands == [(users["user"].id, "lock.entry")]
         commands.clear()
         for switch in (global_switch, local_switch):
