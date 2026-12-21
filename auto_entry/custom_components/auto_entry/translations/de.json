@@ -10,5 +10,15 @@
     "abort": {
       "already_configured": "AutoEntry ist bereits eingerichtet."
     }
+  },
+  "entity": {
+    "sensor": {
+      "percent_closed": {
+        "name": "Torposition"
+      },
+      "status": {
+        "name": "Status"
+      }
+    }
   }
 }

@@ -10,5 +10,15 @@
     "abort": {
       "already_configured": "AutoEntry ya está configurado."
     }
+  },
+  "entity": {
+    "sensor": {
+      "percent_closed": {
+        "name": "Posición del portón"
+      },
+      "status": {
+        "name": "Estado"
+      }
+    }
   }
 }

@@ -1,1 +1,24 @@
-{"title":"AutoEntry","config":{"step":{"user":{"title":"AutoEntry","description":"Connect to the local AutoEntry app."}},"abort":{"already_configured":"AutoEntry is already configured."}}}
+{
+  "title": "AutoEntry",
+  "config": {
+    "step": {
+      "user": {
+        "title": "AutoEntry",
+        "description": "Connect to the local AutoEntry app."
+      }
+    },
+    "abort": {
+      "already_configured": "AutoEntry is already configured."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "percent_closed": {
+        "name": "Gate position"
+      },
+      "status": {
+        "name": "Status"
+      }
+    }
+  }
+}

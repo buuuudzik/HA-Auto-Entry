@@ -1,4 +1,4 @@
-# AutoEntry 0.1.0
+# AutoEntry 0.1.1
 
 [Polski](#polski) · [Deutsch](#deutsch) · [Español](#español) · [Français](#français) · [Italiano](#italiano) · [Português](#português)
 
@@ -26,7 +26,9 @@ Lamp state changes within the last 3 seconds indicate movement, including a chan
 5. Otwórz **Ustawienia → Zainstaluj integrację i karty**. Uruchom ponownie Home Assistant Core. W **Ustawienia → Urządzenia i usługi → Dodaj integrację** wybierz AutoEntry. Identyfikatory encji i przykładowy YAML znajdziesz w edycji wejścia. Dla kart dodaj poniższy zasób jako moduł JavaScript.
 6. W ustawieniach pobierzesz kopię konfiguracji z wyuczonymi czasami. Aby ją przywrócić, przeciągnij plik do pola importu i potwierdź zastąpienie ustawień. Karty wymagają prawa odczytu wszystkich źródeł danego wejścia. Opcja **Widżety tylko dla administratorów** ogranicza karty. Prawa do samych encji ustawiasz w HA.
 
-**Ograniczenia.** Tylko czujnik zamknięcia potwierdza 100%. Wartość 0% wynika z czasu. Pierwszy cykl częściowy może zaniżyć wynik nauki. Bez krańcówki otwarcia nie da się potwierdzić pełnego otwarcia ani pewnie wykryć każdej zmiany kierunku. Po restarcie przy niezamkniętej bramie lub po niejednoznacznym ruchu procent może być niedostępny do kolejnego zamknięcia. Nie używaj oszacowania jako zabezpieczenia. Wersja 0.1.0 wyłącznie monitoruje wejścia.
+W integracji AutoEntry każda brama ma własne urządzenie z encjami **Stan** i **Pozycja bramy**. Pozycja oznacza procent zamknięcia od 0% (otwarta) do 100% (zamknięta).
+
+**Ograniczenia.** Tylko czujnik zamknięcia potwierdza 100%. Wartość 0% wynika z czasu. Pierwszy cykl częściowy może zaniżyć wynik nauki. Bez krańcówki otwarcia nie da się potwierdzić pełnego otwarcia ani pewnie wykryć każdej zmiany kierunku. Po restarcie przy niezamkniętej bramie lub po niejednoznacznym ruchu procent może być niedostępny do kolejnego zamknięcia. Nie używaj oszacowania jako zabezpieczenia. Wersja 0.1.1 wyłącznie monitoruje wejścia.
 
 ## Home Assistant
 
@@ -46,7 +48,7 @@ entry: brama_wjazdowa
 | Example entity | Values |
 | --- | --- |
 | `sensor.auto_entry_brama_wjazdowa_status` | `closed`, `opening`, `opened`, `closing`, `moving`, `partial`, `not_closed`, `unknown` |
-| `sensor.auto_entry_brama_wjazdowa_percent_closed` | 0–100 %, unavailable when undetermined |
+| `sensor.auto_entry_brama_wjazdowa_percent_closed` | Gate position, 0% open to 100% closed, unavailable when undetermined |
 | `sensor.auto_entry_drzwi_status` | `opened`, `closed`, `locked`, `unlocked`, `locking`, `unlocking`, `opening`, `jammed`, `unknown` |
 
 ## Deutsch

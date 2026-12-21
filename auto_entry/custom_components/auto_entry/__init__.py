@@ -19,7 +19,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.1.0",
+        "version": "0.1.1",
         "connected": result["connected"],
         "statuses": [
             {

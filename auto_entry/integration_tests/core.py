@@ -64,11 +64,20 @@ async def run(home):
             view = await asyncio.wait_for(result, 3)
             assert len(view["statuses"]) == expected and "entities" not in str(view)
         assert hass.states.get(request).state == "closed"
-        assert hass.states.get("sensor.auto_entry_drive_percent_closed").state == "100"
+        position = "sensor.auto_entry_drive_percent_closed"
+        assert registry.async_get(position).device_id == registry.async_get(request).device_id
+        reading = hass.states.get(position)
+        assert reading.state == "100"
+        assert reading.attributes["unit_of_measurement"] == "%"
+        assert reading.attributes["state_class"] == "measurement"
+        assert reading.attributes["friendly_name"] == "Drive Gate position"
         assert hass.states.get("sensor.auto_entry_door_status").state == "locked"
         node.stdin.write(b"move\n")
         await wait_for(lambda: hass.states.get(request).state == "opening")
+        await wait_for(lambda: hass.states.get(position).state.isdigit()
+                       and 0 < int(hass.states.get(position).state) < 100)
         await wait_for(lambda: hass.states.get(request).state == "not_closed")
+        assert hass.states.get(position).state == "unavailable"
         assert await hass.config_entries.async_reload(entry.entry_id)
         await wait_for(lambda: hass.states.get(request) and hass.states.get(request).state == "not_closed")
         node.stdin.write(b"admin\n")

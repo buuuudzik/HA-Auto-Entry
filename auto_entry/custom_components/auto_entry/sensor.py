@@ -5,7 +5,7 @@ import json
 import logging
 
 import aiohttp
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from . import DOMAIN
@@ -38,21 +38,17 @@ class EntrySensor(SensorEntity):
             manufacturer="AutoEntry",
             model=row["type"].title(),
         )
+        self._attr_translation_key = row["kind"]
         if row["kind"] == "percent_closed":
             self._attr_native_unit_of_measurement = "%"
+            self._attr_state_class = SensorStateClass.MEASUREMENT
         self.apply(row, connected)
 
     def apply(self, row, connected):
         self._attr_icon = "mdi:percent" if row["kind"] == "percent_closed" else ICONS[row["type"]]
-        name = row["kind"].replace("_", " ").capitalize()
         available = connected and row["value"] != "unavailable"
-        if (self.name, getattr(self, "_value", None), self.available) == (
-            name,
-            row["value"],
-            available,
-        ):
+        if getattr(self, "_value", None) == row["value"] and self.available == available:
             return
-        self._attr_name = name
         self._value = row["value"]
         self._attr_native_value = self._value if available else None
         self._attr_available = available
