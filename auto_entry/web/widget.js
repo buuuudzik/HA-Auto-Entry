@@ -54,8 +54,8 @@ export const cardCss = `
 .ae .gear{padding:7px;flex:none;min-height:34px}
 .ae .gear svg{transition:transform .35s}
 .ae .gear:hover svg{transform:rotate(50deg)}
-.ae .actions button:not(:disabled):not([data-entity]){background:#007769;color:#fff}
-.ae .actions button[data-action=stop]:enabled{background:#ffead6;color:#99400b}
+.ae .actions button[data-preferred]{background:#007769;color:#fff}
+.ae .actions button[data-action=stop][data-preferred]{background:#ffead6;color:#99400b}
 .ae button:disabled{opacity:.52;cursor:default}
 .ae button:enabled:hover{filter:brightness(.93);transform:translateY(-1px)}
 .ae button:enabled:active{transform:scale(.965)}
@@ -182,17 +182,57 @@ function entrance(r, t) {
   }
   return `<svg class="scene" style="background:${door ? "#f2eade" : "#def2f6"}" viewBox="0 0 320 132" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${art}</svg>`;
 }
-export async function execute(hass, btn) {
-  btn.disabled = true;
-  try {
-    await hass.callWS({
-      type: "auto_entry/command",
-      entry: btn.dataset.entry,
-      action: btn.dataset.action,
-    });
-  } finally {
-    btn.disabled = false;
+export function commandProblem(err) {
+  if (
+    [
+      "systemOff",
+      "zoneOff",
+      "geoPriority",
+      "obstacle",
+      "missing",
+      "noInput",
+      "unsafePulse",
+      "cycleOffline",
+      "noControl",
+      "commandBusy",
+    ].includes(err?.code)
+  )
+    return err.code;
+  switch (err?.code) {
+    case "unknown_command":
+      return "missingCommand";
+    case "unauthorized":
+    case "forbidden":
+      return "denied";
+    case "blocked":
+      return "actionBlocked";
+    case "service_failed":
+      return "serviceFailed";
+    case "offline":
+      return "offline";
+    case "connection_lost":
+      return "noReply";
+    default:
+      return "commandError";
   }
+}
+
+export function lockResult(lock, expired, action, initial) {
+  const opening = action === "open";
+  if (lock !== initial) {
+    if (opening && ["unlocked", "open"].includes(lock)) return "unlocked";
+    if (!opening && lock === "locked") return "locked";
+  }
+  if (lock === "jammed") return "jammed";
+  return expired ? (opening ? "noUnlock" : "noLock") : "waitingLock";
+}
+
+export async function execute(hass, btn) {
+  await hass.callWS({
+    type: "auto_entry/command",
+    entry: btn.dataset.entry,
+    action: btn.dataset.action,
+  });
 }
 function controls(r, t) {
   if (r.duration == null) return "";
@@ -236,7 +276,18 @@ function controls(r, t) {
   <div class="actions">${(gate ? ["open", "stop", "close"] : ["close", "open"])
     .map((a) => {
       const k = gate ? a : a === "open" ? "unlock" : "bolt";
-      return `<button data-entry="${esc(r.id)}" data-action="${a}" ${actions.includes(a) ? "" : "disabled"}>${r.type === "door" && !r.closed ? "" : icon(k === "bolt" ? "lock" : k)}${t(k)}</button>`;
+      const preferred =
+        actions.includes(a) &&
+        (gate
+          ? a === "stop"
+            ? r.moving
+            : a === "open"
+              ? !["opened", "opening"].includes(r.state)
+              : !r.closed && r.state !== "closing"
+          : a === "open"
+            ? r.lock !== "unlocked"
+            : r.lock !== "locked");
+      return `<button data-entry="${esc(r.id)}" data-action="${a}" ${!r.id ? "disabled" : preferred ? "data-preferred" : ""}>${r.type === "door" && !r.closed ? "" : icon(k === "bolt" ? "lock" : k)}${t(k)}</button>`;
     })
     .join("")}</div>`;
 }
@@ -272,13 +323,15 @@ export function card(r, t, admin = false) {
  <div class="metric"><span class="tag ${tone}">${icon(mark)}${t(gate || working || r.lock === "jammed" ? r.state : r.closed == null ? "unknown" : r.closed ? "closed" : "opened")}</span>
  ${gate ? `<b>${t("percent")} · ${r.percent == null ? "—" : r.percent + "%"}</b>` : `<b>${hideLock ? "" : icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>
  ${gate ? `<div class="bar"><div data-hinge="${esc(r.id || r.type)}-bar" style="transform:scaleX(${(r.percent ?? 0) / 100})"></div></div>` : ""}
- ${controls(r, t)}</div>`;
+ ${controls(r, t)}
+ ${r.feedback ? `<div role="status" class="note ${r.feedback.failure ? "alert" : ""}">${icon(r.feedback.failure ? "alert" : "info")}${esc(t(r.feedback.message))}</div>` : ""}</div>`;
 }
 class AutoEntry extends HTMLElement {
   constructor() {
     super();
+    this.feedback = new Map();
     this.attachShadow({ mode: "open" });
-    this.shadowRoot.onclick = async (event) => {
+    this.shadowRoot.addEventListener("click", async (event) => {
       const btn = event.target.closest("button");
       if (!btn || btn.disabled) return;
       if (btn.dataset.settings) {
@@ -294,14 +347,64 @@ class AutoEntry extends HTMLElement {
           }),
         );
       } else if (btn.dataset.action) {
+        const { entry, action } = btn.dataset;
+        const row = this.view?.statuses.find((r) => r.id === entry);
+        if (!row) return;
+        const gate = row.type === "gate";
+        const cmd = {
+          action,
+          initial: row.lock,
+          message: "sending",
+          pending: true,
+          deadline: Date.now() + (gate ? 45000 : 15000),
+        };
+        this.feedback.set(entry, cmd);
+        this.render();
         try {
           await execute(this.h, btn);
-        } catch {
-          this.errorUntil = Date.now() + 5000;
-          this.render();
+          if (!cmd.pending || this.feedback.get(entry) !== cmd) return;
+          cmd.message = gate ? "sent" : "waitingLock";
+          cmd.deadline = Date.now() + 15000;
+        } catch (err) {
+          cmd.message = commandProblem(err);
         }
+        this.updateFeedback();
       }
-    };
+    });
+  }
+  updateFeedback() {
+    const now = Date.now();
+    let changed = false;
+    for (const [id, cmd] of this.feedback) {
+      if (!cmd.pending) {
+        if (now >= cmd.deadline) {
+          this.feedback.delete(id);
+          changed = true;
+        }
+        continue;
+      }
+      if (cmd.message === "sending") {
+        if (now < cmd.deadline) continue;
+        cmd.message = "noReply";
+      }
+      if (cmd.message === "waitingLock") {
+        const row = this.view?.statuses?.find((r) => r.id === id);
+        cmd.message = lockResult(
+          row?.lock,
+          now >= cmd.deadline,
+          cmd.action,
+          cmd.initial,
+        );
+      }
+      if (cmd.message !== "waitingLock") {
+        cmd.pending = false;
+        cmd.failure = !["sent", "unlocked", "locked"].includes(cmd.message);
+        cmd.deadline = now + (cmd.failure ? 20000 : 4000);
+      }
+      changed ||= cmd.shown !== cmd.message;
+      cmd.shown = cmd.message;
+    }
+    if (changed) this.render();
   }
   setConfig(config) {
     this.config = config;
@@ -309,6 +412,7 @@ class AutoEntry extends HTMLElement {
   }
   set hass(value) {
     if (this.h?.user?.id !== value.user?.id) {
+      this.feedback.clear();
       this.view = null;
       this.render();
     }
@@ -340,18 +444,16 @@ class AutoEntry extends HTMLElement {
       }
       this.busy = false;
       if (this.isConnected && this.h?.user?.id === user) {
-        if (
-          JSON.stringify(this.view) !== JSON.stringify(result) ||
-          this.errorUntil
-        ) {
+        if (JSON.stringify(this.view) !== JSON.stringify(result)) {
           this.view = result;
-          if (this.errorUntil <= Date.now()) this.errorUntil = null;
+          this.updateFeedback();
           this.render();
         }
       }
     };
     poll();
     this.timer = setInterval(() => {
+      this.updateFeedback();
       for (const clock of this.shadowRoot.querySelectorAll("[data-due]")) {
         const seconds = Math.max(
           0,
@@ -414,10 +516,7 @@ class AutoEntry extends HTMLElement {
       `<style>${cardCss}ha-card{display:block}p{padding:16px}</style><ha-card>${
         problem
           ? `<p>${t(problem)}</p>`
-          : (this.errorUntil > Date.now()
-              ? "<p>" + t("commandError") + "</p>"
-              : "") +
-            rows
+          : rows
               .map((r) => {
                 const timestamp = Date.parse(
                   this.h.states?.["sensor.auto_entry_" + r.id + "_autoclose_at"]
@@ -427,7 +526,14 @@ class AutoEntry extends HTMLElement {
                   r.autoAt && Math.abs(timestamp - r.autoAt) < 1000
                     ? timestamp
                     : r.autoAt;
-                return card({ ...r, autoAt }, t, admin) + settings(r);
+                const feedback = this.feedback.get(r.id);
+                const actions = feedback?.pending
+                  ? r.actions.filter((a) => a !== feedback.action)
+                  : r.actions;
+                return (
+                  card({ ...r, autoAt, actions, feedback }, t, admin) +
+                  settings(r)
+                );
               })
               .join("")
       }</ha-card>`,

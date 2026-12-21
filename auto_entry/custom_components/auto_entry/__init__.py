@@ -1,11 +1,12 @@
 """AutoEntry devices and dashboard controls."""
 
 import asyncio
+import logging
 from uuid import uuid4
 
 import aiohttp
 import voluptuous as vol
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 
 from homeassistant.auth.permissions.const import POLICY_READ, POLICY_CONTROL
 from homeassistant.components import websocket_api
@@ -23,7 +24,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.2.3",
+        "version": "0.2.4",
         "connected": result["connected"],
         "statuses": [
             {
@@ -89,8 +90,18 @@ async def run_command(hass, entry_id, action, context, user=None, widget=False):
         response.raise_for_status()
         result = await response.json()
     row = next((r for r in result["statuses"] if r["id"] == entry_id), None)
-    if not row or not result["connected"] or action not in row.get("actions", {}):
-        raise ActionBlocked("Action blocked")
+    if not result["connected"]:
+        raise ConnectionError("AutoEntry offline")
+    if not row or (user and not user.is_admin and (
+        (widget and result["widgetsAdminOnly"]) or not all(
+            user.permissions.check_entity(source, POLICY_READ) for source in row["entities"]
+        )
+    )):
+        raise Unauthorized()
+    if not widget and action in row.get("manualOnly", []):
+        raise ActionBlocked("blocked")
+    if action not in row.get("actions", {}):
+        raise ActionBlocked(row.get("reasons", {}).get(action, "blocked"))
     cmd = row["actions"][action]
     target = cmd["service_data"]["entity_id"]
 
@@ -109,7 +120,7 @@ async def run_command(hass, entry_id, action, context, user=None, widget=False):
         )
 
     if not permitted():
-        raise ActionBlocked("Action blocked")
+        raise Unauthorized()
     payload = {
         "id": entry_id,
         "action": action,
@@ -147,7 +158,7 @@ async def run_command(hass, entry_id, action, context, user=None, widget=False):
                 while True:
                     await asyncio.sleep(0.2)
                     if not permitted():
-                        raise ActionBlocked("Action blocked")
+                        raise Unauthorized()
                     next_cmd = await reserve()
                     if next_cmd.get("waiting"):
                         continue
@@ -193,16 +204,17 @@ async def async_setup(hass, config):
                 widget=True,
             )
             connection.send_result(msg["id"], {})
-        except ActionBlocked:
-            connection.send_error(msg["id"], "blocked", "Action blocked")
-        except (
-            aiohttp.ClientError,
-            OSError,
-            asyncio.TimeoutError,
-            HomeAssistantError,
-            ValueError,
-            KeyError,
-        ):
+        except Unauthorized:
+            connection.send_error(msg["id"], "unauthorized", "Access denied")
+        except ActionBlocked as err:
+            reason = str(err)
+            connection.send_error(msg["id"], reason if reason.isalpha() else "blocked", "Action blocked")
+        except HomeAssistantError:
+            logging.getLogger(__name__).exception("AutoEntry service failed")
+            connection.send_error(msg["id"], "service_failed", "Service failed")
+        except (aiohttp.ClientError, OSError, asyncio.TimeoutError):
+            connection.send_error(msg["id"], "offline", "AutoEntry unavailable")
+        except (ValueError, KeyError):
             connection.send_error(msg["id"], "failed", "AutoEntry command failed")
 
     websocket_api.async_register_command(hass, command)

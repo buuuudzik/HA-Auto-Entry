@@ -528,3 +528,36 @@ test("motion feedback follows the hold, tail and full restarted timer", () => {
   set(motion.id, "on");
   assert.equal(step(6).detection.timer, undefined);
 });
+
+test("manual lock commands ignore stale readings without triggering automation", () => {
+  const { step, calls } = setup({}, true);
+  for (const lock of ["locked", "unlocked", "jammed", "unknown"]) {
+    const row = step(0, { lock, state: "unknown", closed: null });
+    assert.equal(row.actions.open.service, "unlock");
+    assert.equal(row.actions.close.service, "lock");
+    assert.deepEqual(row.manualOnly, ["open", "close"]);
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("manual gate commands allow repeated direct actions but never guess a pulse", () => {
+  for (const options of [
+    {},
+    {
+      cover: undefined,
+      open: "button.up",
+      stop: "button.pause",
+      close: "button.down",
+    },
+  ]) {
+    const { step } = setup(options);
+    for (const state of [closed, { state: "unknown", closed: null }, opening]) {
+      const row = step(0, state);
+      for (const action of ["open", "stop", "close"])
+        assert.ok(row.actions[action]);
+    }
+  }
+  const row = setup(cycleOpts).step(0, closed);
+  assert.equal(row.reasons.stop, "unsafePulse");
+  assert.equal(row.reasons.close, "unsafePulse");
+});

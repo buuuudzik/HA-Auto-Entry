@@ -554,7 +554,33 @@ export function controller(ha) {
     }
     r.error = errorMessage();
     r.info = t(activity());
-    // Expose only commands that are still valid for a button or selector.
+    // Only manual requests can repeat a directional command despite stale telemetry.
+    // Never infer a different direction for a shared step-by-step relay.
+    r.reasons = {};
+    r.manualOnly = [];
+    for (const a of gate ? ["open", "stop", "close"] : ["open", "close"]) {
+      if (actions[a] && !(priority && a !== "stop")) continue;
+      const direct = !gate
+        ? service(e.lock, a === "open" ? "unlock" : "lock")
+        : c.cover
+          ? service(c.cover, a + "_cover")
+          : c[a]
+            ? service(c[a], c[a].startsWith("switch.") ? "turn_on" : "press")
+            : null;
+      if (config.disabled) r.reasons[a] = "systemOff";
+      else if (c.disabled) r.reasons[a] = "zoneOff";
+      else if (priority && a !== "stop") r.reasons[a] = "geoPriority";
+      else if (a === "close" && r.blocked) r.reasons[a] = r.blocked;
+      else if (m.pending || now < (a === "stop" ? m.stopUntil : m.cooldown))
+        r.reasons[a] = "commandBusy";
+      else if (direct && ready(direct)) {
+        actions[a] = direct;
+        r.manualOnly.push(a);
+      } else if (direct) r.reasons[a] = "noInput";
+      else if (!c.cycle) r.reasons[a] = "noControl";
+      else if (state(c.cycle) === "unavailable") r.reasons[a] = "cycleOffline";
+      else r.reasons[a] = "unsafePulse";
+    }
     if (priority) {
       delete actions.open;
       delete actions.close;

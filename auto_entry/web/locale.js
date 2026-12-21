@@ -117,6 +117,19 @@ const strings = {
   autoClose:
     "Autoclose|Autozamykanie|Automatik|Cierre automático|Fermeture automatique|Chiusura automatica|Fecho automático",
   off: "Off|Wył.|Aus|No|Non|No|Não",
+  geoPriority: "GeoTrigger request active|Aktywne żądanie GeoTrigger ma pierwszeństwo|GeoTrigger aktiv|GeoTrigger activo|GeoTrigger actif|GeoTrigger attivo|GeoTrigger ativo",
+  commandBusy: "Previous command in progress|Poprzednie polecenie jest w toku|Voriger Befehl läuft|Orden anterior en curso|Commande précédente en cours|Comando precedente in corso|Comando anterior em curso",
+  noControl: "No output configured for this action|Brak wyjścia dla tej komendy|Kein Ausgang für diesen Befehl|Sin salida para esta acción|Aucune sortie pour cette action|Nessuna uscita per questo comando|Sem saída para esta ação",
+  unsafePulse: "Shared relay could trigger a different action|Wspólny przekaźnik mógłby wykonać inną komendę. Sprawdź ruch bramy.|Gemeinsames Relais könnte anders schalten|El relé común podría ejecutar otra acción|Le relais commun pourrait déclencher une autre action|Il relè comune potrebbe eseguire un’altra azione|O relé comum pode executar outra ação",
+  sending: "Sending…|Wysyłanie…|Senden…|Enviando…|Envoi…|Invio…|A enviar…",
+  sent: "Command accepted|Polecenie przyjęte|Befehl angenommen|Orden aceptada|Commande acceptée|Comando accettato|Comando aceite",
+  waitingLock: "Waiting for lock confirmation…|Czekam na potwierdzenie zamka…|Warte auf Schloss…|Esperando confirmación…|Attente de confirmation…|In attesa di conferma…|A aguardar confirmação…",
+  noLock: "No new lock confirmation. Check the door.|Brak nowego potwierdzenia zaryglowania. Sprawdź drzwi.|Keine neue Sperrbestätigung. Tür prüfen.|Cierre sin confirmar. Revisa la puerta.|Verrouillage non confirmé. Vérifiez la porte.|Blocco non confermato. Controlla la porta.|Bloqueio não confirmado. Verifique a porta.",
+  noUnlock: "No unlock confirmation. Check the door.|Brak potwierdzenia odryglowania. Sprawdź drzwi.|Entriegelung unbestätigt. Tür prüfen.|Apertura sin confirmar. Revisa la puerta.|Déverrouillage non confirmé. Vérifiez la porte.|Sblocco non confermato. Controlla la porta.|Desbloqueio não confirmado. Verifique a porta.",
+  noReply: "No HA response. Check device state.|Brak odpowiedzi HA. Sprawdź stan urządzenia.|Keine HA-Antwort. Gerät prüfen.|HA no responde. Revisa el dispositivo.|HA ne répond pas. Vérifiez l’appareil.|HA non risponde. Controlla il dispositivo.|HA não responde. Verifique o dispositivo.",
+  missingCommand: "Install or update AutoEntry and restart HA Core.|W ustawieniach zainstaluj lub zaktualizuj integrację AutoEntry i uruchom ponownie HA Core.|AutoEntry installieren oder aktualisieren und HA Core neu starten.|Instala o actualiza AutoEntry y reinicia HA Core.|Installez ou mettez à jour AutoEntry et redémarrez HA Core.|Installa o aggiorna AutoEntry e riavvia HA Core.|Instale ou atualize AutoEntry e reinicie HA Core.",
+  actionBlocked: "Action blocked. Check state and permissions.|Akcja zablokowana. Sprawdź stan urządzenia i uprawnienia.|Aktion gesperrt. Zustand und Rechte prüfen.|Acción bloqueada. Revisa estado y permisos.|Action bloquée. Vérifiez état et droits.|Azione bloccata. Verifica stato e permessi.|Ação bloqueada. Verifique estado e permissões.",
+  serviceFailed: "HA service failed. Check HA logs.|Błąd usługi HA. Sprawdź dziennik Home Assistant.|HA-Dienstfehler. Protokoll prüfen.|Error del servicio HA. Revisa el registro.|Erreur du service HA. Vérifiez le journal.|Errore servizio HA. Controlla il registro.|Erro no serviço HA. Verifique o registo.",
   commandError:
     "Command blocked or failed|Komenda zablokowana lub nieudana|Befehl gesperrt oder fehlgeschlagen|Comando bloqueado o fallido|Commande bloquée ou échouée|Comando bloccato o fallito|Comando bloqueado ou falhou",
 

@@ -111,7 +111,7 @@ async def run(home):
         hass.services.async_register("cover", "open_cover", fake_cover)
         cmd, _ = hass.data["websocket_api"]["auto_entry/command"]
 
-        async def manual(name):
+        async def manual(name, target="drive"):
             nonlocal result
             result = asyncio.get_running_loop().create_future()
             connection.context = lambda _: core.Context(user_id=users[name].id)
@@ -124,16 +124,22 @@ async def run(home):
                     "id": 3,
                     "type": "auto_entry/command",
                     "action": "open",
-                    "entry": "drive",
+                    "entry": target,
                 },
             )
             return await asyncio.wait_for(result, 3)
 
-        assert await manual("restricted") == "blocked"
+        assert await manual("restricted") == "unauthorized"
+        await change("switch.auto_entry_door_disabled", "turn_off")
+        hass.services.async_register("lock", "unlock", fake_cover)
+        assert await manual("restricted", "door") == "unauthorized"
+        assert await manual("user", "door") == {}
+        assert commands == [(users["user"].id, "lock.entry")]
+        commands.clear()
         for switch in (global_switch, local_switch):
             await change(switch, "turn_on")
             await wait_for(lambda: hass.states.get(switch).state == "on")
-            assert await manual("admin") == "blocked"
+            assert await manual("admin") == ("systemOff" if switch == global_switch else "zoneOff")
             try:
                 await change(gate_command, "select_option", option="open")
             except HomeAssistantError:

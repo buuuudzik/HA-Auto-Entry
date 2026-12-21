@@ -2,8 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { translate } from "./web/locale.js";
 
-globalThis.HTMLElement = class {};
-globalThis.customElements = { define() {} };
+const elements = new Map();
+globalThis.HTMLElement = class {
+  attachShadow() {
+    this.shadowRoot = new EventTarget();
+  }
+};
+globalThis.customElements = {
+  define(name, klass) {
+    elements.set(name, klass);
+  },
+};
 const { card, icon } = await import("./web/widget.js");
 const render = (row) => card({ duration: 60, ...row }, translate("pl"));
 
@@ -52,4 +61,59 @@ test("motion and timer explanation appear on the affected card only", () => {
     }),
     /zresetowane/,
   );
+});
+
+test("unlock feedback distinguishes service acceptance from physical state", async () => {
+  const { lockResult, commandProblem, execute } =
+    await import("./web/widget.js");
+  const unlockResult = (state, expired) =>
+    lockResult(state, expired, "open", "locked");
+  assert.equal(lockResult("unlocked", true, "open", "unlocked"), "noUnlock");
+  assert.equal(lockResult("locked", false, "close", "unlocked"), "locked");
+  const calls = [];
+  const btn = { dataset: { entry: "door", action: "open" } };
+  await execute({ callWS: async (msg) => calls.push(msg) }, btn);
+  assert.deepEqual(calls, [
+    { type: "auto_entry/command", entry: "door", action: "open" },
+  ]);
+  assert.equal(unlockResult("locked", false), "waitingLock");
+  assert.equal(unlockResult("locked", true), "noUnlock");
+  assert.equal(unlockResult("unknown", true), "noUnlock");
+  assert.equal(unlockResult("jammed", false), "jammed");
+  assert.equal(unlockResult("unlocked", false), "unlocked");
+  assert.equal(commandProblem({ code: "unauthorized" }), "denied");
+  assert.equal(commandProblem({ code: "service_failed" }), "serviceFailed");
+  assert.match(
+    render({ type: "door", feedback: { message: "noUnlock", failure: true } }),
+    /role="status" class="note alert">.*Brak potwierdzenia odryglowania/,
+  );
+});
+
+test("status only changes button emphasis on configured cards", () => {
+  for (const type of ["door", "gate", "wicket"]) {
+    const html = render({ type, id: "entry", actions: [], state: "unknown" });
+    assert.doesNotMatch(html, /<button[^>]*disabled/);
+    assert.equal(html.match(/data-action=/g).length, type === "gate" ? 3 : 2);
+  }
+});
+
+test("a click inside a shadow root sends exactly one command despite stale status", async () => {
+  for (const Card of elements.values()) {
+    const element = new Card();
+    element.render = () => {};
+    const calls = [];
+    element.h = { callWS: async (msg) => calls.push(msg) };
+    element.view = {
+      statuses: [{ id: "door", type: "door", lock: "unknown", actions: [] }],
+    };
+    element.shadowRoot.closest = () => ({
+      dataset: { entry: "door", action: "open" },
+    });
+    element.shadowRoot.dispatchEvent(new Event("click"));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(calls, [
+      { type: "auto_entry/command", entry: "door", action: "open" },
+    ]);
+    assert.equal(element.feedback.get("door").message, "waitingLock");
+  }
 });
