@@ -156,6 +156,14 @@ async def run(home):
             )
             return await asyncio.wait_for(result, 3)
 
+        for pause in (True, "today"):
+            await edit_settings("admin", pause=pause)
+            assert await manual("admin") == "automationPaused"
+            for action in ("open", "stop", "close"):
+                await change(gate_command, "select_option", option=action)
+            assert hass.states.get(gate_command).state == "idle"
+            assert not commands
+            await edit_settings("admin", pause=False)
         assert await manual("restricted") == "unauthorized"
         await change("switch.auto_entry_door_disabled", "turn_off")
         hass.services.async_register("lock", "unlock", fake_cover)

@@ -25,7 +25,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.3.3",
+        "version": "0.3.4",
         "connected": result["connected"],
         "statuses": [
             {
@@ -55,6 +55,7 @@ def card_view(result, user):
                         "blocked",
                         "autoBlocked",
                         "failed",
+                        "scheduledOpen",
                         "pauseUntil",
                         "autoAt",
                         "duration",
@@ -100,6 +101,10 @@ async def run_command(hass, entry_id, action, context, user=None, widget=False):
         )
     )):
         raise Unauthorized()
+    if not widget:
+        if row.get("pauseUntil"):
+            return
+        async_dispatcher_send(hass, f"{DOMAIN}_received_{entry_id}", action, context)
     if not widget and action in row.get("manualOnly", []):
         raise ActionBlocked("blocked")
     if action not in row.get("actions", {}):
@@ -227,7 +232,7 @@ async def async_setup(hass, config):
     @websocket_api.websocket_command({
         vol.Required("type"): "auto_entry/preferences",
         vol.Required("entry"): str,
-        vol.Optional("pause"): bool,
+        vol.Optional("pause"): vol.Any(bool, "today"),
         vol.Optional("changes"): {
             vol.Required("revision"): str,
             vol.Optional("systemDisabled"): bool,

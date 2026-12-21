@@ -294,7 +294,10 @@ test("pause is persisted per entrance independently of settings and expires afte
   sink.snapshot([]);
   const times = () => r.panel().statuses.map(x=>x.pauseUntil);
   assert.deepEqual(times(),[3610000,undefined]);
-  toggle("second",true);
+  sink.snapshot([],"Europe/Warsaw");
+  assert.equal(toggle("second","today").pauseUntil,23*3600000);
+  for (const action of ["open","stop","close"])
+    assert.throws(()=>r.manual({id:"second",action}),/Entry paused/);
   toggle("second",false);
   assert.deepEqual(times(),[3610000,undefined]);
   t.mock.timers.tick(3600000);

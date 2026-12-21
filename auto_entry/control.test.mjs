@@ -778,11 +778,11 @@ test("a new car event resets autoclose even without a level change", () => {
   assert.deepEqual(calls,["lock"]);
 });
 
-test("pause preserves manual controls, drops held requests and restarts full delay", () => {
+test("pause blocks manual controls, drops held requests and restarts full delay", () => {
   const {step, request, calls} = setup({geo});
   assert.equal(step(1).autoAt,6000);
   request(1,"open",true);
-  assert.ok(step(2,{...closed,pauseUntil:3602000}).actions.open);
+  assert.deepEqual(step(2,{...closed,pauseUntil:3602000}).actions,{});
   assert.equal(step(3601,{pauseUntil:3602000}).autoAt,null);
   step(3602,closed);
   assert.deepEqual(calls,[]);
@@ -801,4 +801,38 @@ test("pause and loss of occupancy both cancel delayed car closing", () => {
     assert.equal(step(16).departureAt,undefined);
     assert.deepEqual(calls,[]);
   }
+});
+
+import {weekClock, nextMidnight, ranges, checkedWeek} from "./web/week.js";
+const week = Array(7).fill("-".repeat(96));
+week[0]="-".repeat(32)+"OO"+"-".repeat(62);
+test("weekly OPENED holds a gate and starts full autoclose delay after the slot",()=>{
+  const {step,calls}=setup({week});
+  const slot={day:0,quarter:32};
+  assert.equal(step(1,{...closed,slot}).scheduledOpen,true);
+  step(2,{slot});
+  assert.equal(step(901,{slot:{day:0,quarter:33}}).autoAt,null);
+  assert.deepEqual(calls,["open_cover"]);
+  assert.equal(step(1801,{slot:{day:0,quarter:34}}).autoAt,1806000);
+  step(1806);
+  assert.deepEqual(calls,["open_cover","close_cover"]);
+});
+test("weekly unlock respects pauses and never relocks with autoclose off",()=>{
+  const {step,calls}=setup({week,autocloseDisabled:true},true);
+  const row={...closed,lock:"locked",slot:{day:0,quarter:32}};
+  assert.deepEqual(step(1,{...row,pauseUntil:3000}).actions,{});
+  assert.deepEqual(calls,[]);
+  step(3,row);
+  step(4,{...row,lock:"unlocked"});
+  step(9000,{...closed,lock:"unlocked"});
+  assert.deepEqual(calls,["unlock"]);
+});
+test("HA calendar handles quarter boundaries and Warsaw daylight saving changes",()=>{
+  const local=weekClock("Europe/Warsaw");
+  assert.deepEqual(local(Date.parse("2026-12-21T07:15Z")),{day:0,quarter:33});
+  assert.deepEqual(local(Date.parse("2026-12-20T22:59Z")),{day:6,quarter:95});
+  for (const [start,end] of [["2026-03-28T23:00Z","2026-03-29T22:00Z"],["2026-10-24T22:00Z","2026-10-25T23:00Z"]])
+    assert.equal(nextMidnight(Date.parse(start),"Europe/Warsaw"),Date.parse(end));
+  assert.deepEqual(ranges(checkedWeek(week)[0]),[{action:"OPENED",start:32,end:34}]);
+  assert.throws(()=>checkedWeek(Array(7).fill("C".repeat(96))));
 });

@@ -1,3 +1,4 @@
+import { weekClock, nextMidnight } from "./web/week.js";
 import { randomUUID } from "node:crypto";
 import { controller, defaults } from "./control.mjs";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
@@ -14,7 +15,7 @@ export function createRuntime({ ha, file }) {
   }
   const ctrl = controller(ha, log);
   let revision = randomUUID();
-  let language = "en";
+  let language = "en", localSlot, timeZone;
   let config = { entries: [], language: "auto", widgetsAdminOnly: false },
     pauses = new Map(),
     learned = {},
@@ -135,6 +136,7 @@ export function createRuntime({ ha, file }) {
         log(e.id, "automation.expired");
       }
       const row = {
+        ...(connected && e.control?.week && localSlot ? { slot: localSlot(now) } : {}),
         ...(pauses.has(e.id) ? { pauseUntil: pauses.get(e.id) } : {}),
         id: e.id,
         type: e.type,
@@ -175,6 +177,8 @@ export function createRuntime({ ha, file }) {
   refresh();
   const disconnect = ha.connect({
     snapshot(list, zone, meta) {
+      timeZone = zone;
+      localSlot = zone ? weekClock(zone) : null;
       language = meta?.language ?? "en";
       ctrl.reset();
       states = new Map(list.map((s) => [s.entity_id, s]));
@@ -250,6 +254,7 @@ export function createRuntime({ ha, file }) {
       if (!connected || !["open", "stop", "close"].includes(action))
         throw Error("Offline");
       refresh();
+      if (pauses.has(id)) throw Error("Entry paused");
       if ((resume || reverse) && !token) throw Error("Missing command token");
       if (resume) {
         const result = ctrl.resume(id, action, target, token);
@@ -280,10 +285,10 @@ export function createRuntime({ ha, file }) {
       const item = next.entries.find((e) => e.id === entry);
       if (!item) throw Error("Unknown entry");
       if (pause !== undefined) {
-        if (!connected || typeof pause !== "boolean" || changes !== undefined)
+        if (!connected || ![true,false,"today"].includes(pause) || changes !== undefined)
           throw Error("Invalid pause");
         const deadlines = new Map(pauses);
-        if (pause) deadlines.set(entry, Date.now() + 3600000);
+        if (pause) deadlines.set(entry, pause === "today" ? nextMidnight(Date.now(), timeZone) : Date.now() + 3600000);
         else deadlines.delete(entry);
         save(config, learned, deadlines);
         log(entry, pause ? "automation.paused" : "automation.resumed");
@@ -400,7 +405,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.3.3" &&
+          (await ha.call("auto_entry/status")).version === "0.3.4" &&
           subscriptions.size > 0
         );
       } catch {

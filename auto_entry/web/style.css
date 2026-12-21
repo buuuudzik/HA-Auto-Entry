@@ -361,3 +361,72 @@ code {
 .journey select,.journey input{width:44%;min-width:0;flex:none;font:inherit;padding:8px 4px;background:var(--card-background-color,#fff);color:inherit;border:0;border-radius:8px}
 .journey small{display:block;padding:8px 0 12px}
 .journey[hidden]{display:none}
+
+#week {
+  border:1px solid #c8dfe0;
+  background:#f6faf9;
+  border-radius:14px;
+  padding:12px;
+  min-width:0;
+}
+#week summary { cursor:pointer; font-weight:700; color:#075f56 }
+#week summary small { float:right; color:#126c63; background:#d9f3ea; padding:1px 9px; border-radius:20px }
+.planner,.days,.copyDay[open] { display:grid; grid-template-columns:minmax(0,1fr); gap:10px }
+.planner { margin-top:12px; font-variant-numeric:tabular-nums }
+.planner .axis { display:flex; justify-content:space-between; margin:0 6px -6px 50px; color:#55747c; font-size:11px }
+.days { gap:3px }
+.days button {
+  display:grid; grid-template-columns:38px minmax(0,1fr); gap:6px; align-items:center;
+  text-align:left; font-size:13px; padding:8px 6px; background:white;
+  text-transform:capitalize; border-radius:7px; color:#345264;
+}
+.days button[aria-pressed=true] { background:#daf2eb; box-shadow:inset 0 0 0 1px #028476; color:#00665b }
+.track {
+  position:relative; height:15px; border-radius:4px; overflow:hidden;
+  background:repeating-linear-gradient(90deg,#dfe9eb 0 calc(25% - 1px),#aec6cc calc(25% - 1px) 25%);
+}
+.track i { position:absolute; inset-block:0; background:#008576; border-radius:2px }
+.dayTitle { text-transform:capitalize; margin-top:4px }
+.periods,.paint { display:flex; gap:6px; flex-wrap:wrap }
+.periods button { background:#dbf3ee; color:#005c54; padding:7px 9px; font-size:12px }
+.periods b { font-size:10px; letter-spacing:.03em }
+.paint button { flex:1; font-size:13px; min-width:0; padding:11px 5px }
+.paint [data-fill=O] { background:#007567; color:white }
+.copyDay { padding-top:10px; border-top:1px solid #d5e4e6 }
+.planner .undo { background:transparent; color:#106d66; font-size:13px }
+
+dialog:has(.entry-editor) {
+  --side:clamp(12px,4vw,22px);
+  padding:0;
+  overflow:hidden;
+  max-height:96dvh;
+}
+.entry-editor {
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  grid-template-columns:minmax(0,1fr);
+  max-height:calc(96dvh - 2px);
+  gap:0;
+}
+.editor-head,.editor-foot { padding:14px var(--side); background:white; z-index:1 }
+.editor-head { border-bottom:1px solid #dfeaed }
+.editor-head h2 { margin:0 0 11px; font-size:18px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.editor-body {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-content:start;
+  gap:14px;
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:16px var(--side);
+  scroll-padding:16px;
+}
+.editor-foot { border-top:1px solid #dfeaed; box-shadow:0 -4px 12px #163a4408 }
+.editor-foot #issue:not(:empty) { margin-bottom:8px }
+.editor-foot button { min-height:42px }
+.editor-foot #remove { background:#fff1ed }
+@media(max-height:500px){
+  .editor-head,.editor-foot{padding-block:6px}
+  .editor-head h2{margin-bottom:5px;font-size:15px}
+  .editor-head .types label{padding-block:5px}
+}

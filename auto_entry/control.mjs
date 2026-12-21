@@ -1,3 +1,4 @@
+import { checkedWeek } from "./web/week.js";
 import { vehicleSource, journeyDefaults, checkedJourney } from "./web/journey.js";
 import { translate } from "./web/locale.js";
 
@@ -7,6 +8,7 @@ export function controls(raw, gate) {
     if (typeof raw[key] !== "boolean") throw Error("Invalid switch");
     c[key] = raw[key];
   }
+  if (raw.week !== undefined) c.week = checkedWeek(raw.week);
   c.duration = raw.duration;
   if (!Number.isInteger(c.duration) || c.duration < 1 || c.duration > 86400)
     throw Error("Invalid autoclose duration");
@@ -193,10 +195,15 @@ export function controller(ha, log = () => {}) {
     r.autocloseDisabled = c.autocloseDisabled;
     r.duration = c.duration;
     const paused = r.pauseUntil > now;
+    const slot = r.slot;
+    delete r.slot;
+    const planned = !paused && !r.disabled && slot &&
+      c.week?.[slot.day]?.[slot.quarter] === "O";
+    if (planned) r.scheduledOpen = true;
     if (paused) {
       m.trip = null;
       m.attempt = null;
-      if (!m.pending?.token) m.pending = null;
+      m.pending = null;
     }
     m.ignored ??= new Set();
     let open = false,
@@ -294,6 +301,7 @@ export function controller(ha, log = () => {}) {
     // A released OPEN only allows the normal quiet-time countdown to start.
     // A car event is a single command. Its release never generates the opposite
     // action (in particular, parking must not immediately relock the door).
+    if (planned) open = true;
     if (m.trip && (r.disabled || missing || now >= m.trip.expires ||
         (m.trip.action === "close" && (open || vehicleHold || otherHolder ||
           (r.closed && (gate ? !r.moving : r.lock === "locked")))) ||
@@ -544,7 +552,7 @@ export function controller(ha, log = () => {}) {
             );
       const { reverse, ...physical } = cmd;
       const pending = m.pending;
-      void dispatch(physical, a, auto ? "timer" : "GeoTrigger")
+      void dispatch(physical, a, auto ? "timer" : planned ? "schedule" : "GeoTrigger")
         .then(() => {
           if (reverse && m.pending === pending) pending.acknowledged = true;
         })
@@ -631,6 +639,7 @@ export function controller(ha, log = () => {}) {
       if (paused) return "automationPaused";
       if (m.pending) return m.pending.action === "open" ? "reopen" : "reclose";
       if (m.stoppedRequest) return "geoStopped";
+      if (planned) return "weekActive";
       if (r.blocked) return r.blocked;
       if (r.autoBlocked) return "autoBlocked";
       if (m.attempt) return "waiting";
@@ -679,7 +688,7 @@ export function controller(ha, log = () => {}) {
             : null;
       if (config.disabled) r.reasons[a] = "systemOff";
       else if (c.disabled) r.reasons[a] = "zoneOff";
-      else if (priority && a !== "stop") r.reasons[a] = "geoPriority";
+      else if (priority && a !== "stop") r.reasons[a] = planned ? "weekActive" : "geoPriority";
       else if (a === "close" && r.blocked) r.reasons[a] = r.blocked;
       else if (m.pending || now < (a === "stop" ? m.stopUntil : m.cooldown))
         r.reasons[a] = "commandBusy";
@@ -695,6 +704,12 @@ export function controller(ha, log = () => {}) {
       delete actions.open;
       delete actions.close;
     }
+    if (paused) {
+      for (const action of ["open","stop","close"]) {
+        delete actions[action];
+        r.reasons[action] = "automationPaused";
+      }
+    }
     const status = {
       state: r.state,
       contact: state(e.contact) ?? "missing",
@@ -704,7 +719,8 @@ export function controller(ha, log = () => {}) {
       blocked: r.blocked,
       blockers: r.blockers,
       autoAt: r.autoAt ? new Date(r.autoAt).toISOString() : null,
-      geoOpen: open,
+      scheduledOpen: !!planned,
+      geoOpen: open && !planned,
       geoClose: close,
       geoBusy,
       departureAt: r.departureAt,

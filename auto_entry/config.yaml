@@ -1,5 +1,5 @@
 name: AutoEntry
-version: "0.3.3"
+version: "0.3.4"
 slug: auto_entry
 description: Monitor and control gates, doors and wickets with GeoTrigger
 arch: [amd64, aarch64]

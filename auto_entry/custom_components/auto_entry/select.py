@@ -57,7 +57,6 @@ class Command(Setting, SelectEntity):
             user = await self.hass.auth.async_get_user(context.user_id)
             if not user:
                 raise Unauthorized()
-        self.record_command(option, context)
         await run_command(self.hass, self._entry_id, option, context, user)
 
 

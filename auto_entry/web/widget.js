@@ -60,6 +60,8 @@ export const cardCss = `
 .ae .gear:hover svg{transform:rotate(50deg)}
 .ae .actions button[data-preferred]{background:#007769;color:#fff}
 .ae .actions button[data-action=stop][data-preferred]{background:#ffead6;color:#99400b}
+.ae .pause-row{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.ae .pause-row button[data-pause]{font-size:12px;padding:8px 4px;line-height:1.35}
 .ae .snooze{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:650;border-radius:12px;background:#fff0d4;color:#754407;padding:5px 8px 5px 12px}
 .ae .snooze span{display:flex;align-items:center;gap:6px;min-height:32px}
 .ae button[data-pause]{font-size:13px;font-weight:650;border-radius:10px;min-height:36px;padding:7px 12px;background:var(--tint);width:100%}
@@ -268,6 +270,7 @@ function entrance(r, t) {
 export function commandProblem(err) {
   if (
     [
+      "automationPaused",
       "systemOff",
       "zoneOff",
       "geoPriority",
@@ -322,10 +325,11 @@ function pauseControl(r, t, editable) {
   const until = r.pauseUntil && new Date(r.pauseUntil).toLocaleTimeString([], {
     hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit",
   });
-  const button = editable && (!r.disabled || until)
-    ? `<button type="button" data-entry="${esc(r.id)}" data-pause="${!until}">${until ? t("resumeNow") : icon("pause") + t("pauseHour")}</button>`
+  const button = editable && until
+    ? `<button type="button" data-entry="${esc(r.id)}" data-pause="false">${t("resumeNow")}</button>`
     : "";
-  return until ? `<div class="snooze" role="status"><span>${icon("pause")}${t("pauseUntil")} ${until}</span>${button}</div>` : button;
+  return until ? `<div class="snooze" role="status"><span>${icon("pause")}${t("pauseUntil")} ${until}</span>${button}</div>` : !editable || r.disabled ? "" :
+    `<div class="pause-row"><button type="button" data-entry="${esc(r.id)}" data-pause="true">${icon("pause")}${t("pauseHour")}</button><button type="button" data-entry="${esc(r.id)}" data-pause="today">${icon("power")}${t("pauseDay")}</button></div>`;
 }
 function controls(r, t) {
   if (r.duration == null) return "";
@@ -374,7 +378,7 @@ function controls(r, t) {
   const info = r.autoBlocked && !r.info ? t("autoBlocked") : r.info;
   return `<div class="chips"><span class="clock ${idle ? "idle" : ""} ${remaining != null && remaining <= 10 ? "alert" : ""}">${icon(paused ? "pause" : reason ? "restart" : "clock")}${t("autoClose")} · ${r.autocloseDisabled ? t("off") : remaining != null ? time + ' · <span data-due="' + Number(r.autoAt) + '">' + remaining + " s</span>" : duration}</span>
   ${badge}
-  ${r.blocked === "held" ? `<span class="tag motion">${icon("pin")}GeoTrigger</span>` : ""}</div>
+  ${r.scheduledOpen ? `<span class="tag motion">${icon("clock")}OPENED</span>` : r.blocked === "held" ? `<span class="tag motion">${icon("pin")}GeoTrigger</span>` : ""}</div>
   ${r.error && r.error !== "OK" ? `<div class="note alert">${icon("alert")}${esc(r.error)}</div>` : ""}
   ${reason ? `<div class="note">${icon(paused ? "pause" : "restart")}${reason}</div>` : ""}
   ${info && !r.pauseUntil && !(reason && ["autoBlocked", "obstacle"].some((k) => info === t(k))) && info !== t(r.state) && info !== t("autoOff") && info !== t("scheduled") ? `<div class="note">${icon("info")}${esc(info)}</div>` : ""}
@@ -383,7 +387,7 @@ function controls(r, t) {
     .map((a) => {
       const k = gate ? a : a === "open" ? "unlock" : "bolt";
       const preferred = a === suggested;
-      return `<button type="button" data-entry="${esc(r.id)}" data-action="${a}" ${!r.id ? "disabled" : preferred ? "data-preferred" : ""}>${r.type === "door" && !r.closed ? "" : icon(k === "bolt" ? "lock" : k)}${t(k)}</button>`;
+      return `<button type="button" data-entry="${esc(r.id)}" data-action="${a}" ${!r.id || r.pauseUntil ? "disabled" : preferred ? "data-preferred" : ""}>${r.type === "door" && !r.closed ? "" : icon(k === "bolt" ? "lock" : k)}${t(k)}</button>`;
     })
     .join("")}</div>`;
 }
@@ -435,7 +439,7 @@ class AutoEntry extends HTMLElement {
         const entry = btn.dataset.entry;
         btn.disabled = true;
         try {
-          await this.h.callWS({ type: "auto_entry/preferences", entry, pause: btn.dataset.pause === "true" });
+          await this.h.callWS({ type: "auto_entry/preferences", entry, pause: btn.dataset.pause === "today" ? "today" : btn.dataset.pause === "true" });
         } catch {
           btn.disabled = false;
           this.feedback.set(entry, { message: "error", failure: true, deadline: Date.now() + 5000 });
@@ -733,7 +737,7 @@ class AutoEntry extends HTMLElement {
                 return card({ ...r, autoAt, feedback }, t, admin);
               })
               .join("")
-      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.3 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
+      }<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.4 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small></ha-card>`,
     );
   }
   getCardSize() {

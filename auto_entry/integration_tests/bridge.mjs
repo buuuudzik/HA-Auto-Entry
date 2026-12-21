@@ -55,6 +55,7 @@ sink.snapshot(
     "binary_sensor.door": "off",
     "lock.entry": "locked",
   }).map(([entity_id, state]) => ({ entity_id, state })),
+  "Europe/Warsaw",
 );
 const socket = await startWidgetBridge(r, home),
   app = createApp(r, { home, ingress: "127.0.0.1" });

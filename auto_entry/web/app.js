@@ -1,3 +1,4 @@
+import { weekEditor } from "./week.js";
 import { setupJourneys, readSource } from "./journey.js";
 import { paint, execute, card, cardCss, icon, esc } from "./widget.js";
 import { languages, translate } from "./locale.js";
@@ -136,7 +137,7 @@ function list() {
     btn.onclick = async () => {
       btn.disabled = true;
       try {
-        await request("pause", "POST", {entry: btn.dataset.entry, pause: btn.dataset.pause === "true"});
+        await request("pause", "POST", {entry: btn.dataset.entry, pause: btn.dataset.pause === "today" ? "today" : btn.dataset.pause === "true"});
         await poll();
       } catch (err) {
         btn.disabled = false;
@@ -210,7 +211,8 @@ function edit(entry) {
     ]),
   ];
   const measured = data.statuses.find((r) => r.id === e.id)?.learned;
-  dialog.innerHTML = `<form><h2>${t(entry ? "edit" : "add")}</h2><div class="types">${["gate", "door", "wicket"].map((k) => `<label><input type="radio" name="type" value="${k}" ${e.type === k ? "checked" : ""}>${icon(k)}${t(k)}</label>`).join("")}</div>
+  dialog.innerHTML = `<form class="entry-editor"><div class="editor-head"><h2 id="editor-title">${t(entry ? "edit" : "add")}${entry ? " · " + esc(e.name) : ""}</h2><div class="types">${["gate", "door", "wicket"].map((k) => `<label><input type="radio" name="type" value="${k}" ${e.type === k ? "checked" : ""}>${icon(k)}${t(k)}</label>`).join("")}</div>
+ </div><div class="editor-body">
  ${input("name", "text", "required maxlength=80")}
  <datalist id="all">${choices(data.entities)}</datalist><datalist id="locks">${choices(data.entities.filter((id) => id.startsWith("lock.")))}</datalist>
  ${entity("contact")}<label>${t("closedWhen")}<select name="closedWhen">${options(Object.fromEntries(["off", "on", "open", "closed", "true", "false", "0", "1"].map((k) => [k, k])), e.closedWhen)}</select></label>
@@ -223,6 +225,7 @@ function edit(entry) {
  <fieldset class="automation"><legend>${t("control")}</legend>
  ${check("disabled", "disabled")}${check("autocloseDisabled", "autoclose_disabled")}
  <label>${t("duration")}<input type="number" name="duration" required min="1" max="86400" value="${control.duration}"></label>
+ <details id="week"></details>
  <b>${t("blocks")}</b><datalist id="truth">${choices(["on", "off", "true", "false", "home", "not_home", "open", "closed"])}</datalist><div id="rules"></div>
  <button type="button" id="add-rule">${icon("add")}${t("signal")}</button>
  <label>${t("notify")}<input name="notify" value="${esc(control.notify.join(", "))}" placeholder="notify.mobile_app_…, notify.…"></label>
@@ -252,8 +255,9 @@ function edit(entry) {
  }
  </fieldset>
  ${entry ? `<code>select.auto_entry_${e.id}_command<br>sensor.auto_entry_${e.id}_status<br>${e.type === "gate" ? "sensor.auto_entry_" + e.id + "_percent_closed<br>" : ""}sensor.auto_entry_${e.id}_error<br>sensor.auto_entry_${e.id}_info<br>sensor.auto_entry_${e.id}_autoclose_at<br>type: custom:auto-entry-zone<br>entry: ${e.id}</code>` : ""}
- <div id="issue" role="alert"></div><div class="buttons">${entry ? `<button id="remove" type="button">${t("remove")}</button>` : ""}<button id="cancel" type="button">${t("cancel")}</button><button class="primary">${t("save")}</button></div></form>`;
+ </div><div class="editor-foot"><div id="issue" role="alert"></div><div class="buttons">${entry ? `<button id="remove" type="button">${t("remove")}</button>` : ""}<button id="cancel" type="button">${t("cancel")}</button><button class="primary">${t("save")}</button></div></div></form>`;
   const form = $("form");
+  const readWeek = weekEditor($("#week"), e, data.config.entries, t, esc);
   function addRule(rule) {
     const box = document.createElement("section");
     box.className = "rule";
@@ -393,6 +397,7 @@ function edit(entry) {
       disabled: !!row.disabled,
       autocloseDisabled: !!row.autocloseDisabled,
       duration: Number(row.duration),
+      week: readWeek(),
       blocks: [...form.querySelectorAll(".rule")].map(box => box.readRule()),
       notify: list("notify"),
       geo: [...form.querySelectorAll("[data-geo]")]
@@ -436,6 +441,7 @@ function edit(entry) {
         : [...others, row],
     });
   };
+  dialog.setAttribute("aria-labelledby","editor-title");
   dialog.showModal();
 }
 function preferences() {

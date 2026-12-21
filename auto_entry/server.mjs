@@ -136,6 +136,7 @@ const staticFiles = new Map([
   ["index.html", ["index.html", "text/html"]],
   ["app.js", ["app.js", "text/javascript"]],
   ["locale.js", ["locale.js", "text/javascript"]],
+  ["week.js", ["week.js", "text/javascript"]],
   ["journey.js", ["journey.js", "text/javascript"]],
   ["widget.js", ["widget.js", "text/javascript"]],
   ["style.css", ["style.css", "text/css"]],
@@ -178,7 +179,7 @@ export function createApp(
       }
       if (request.method === "POST" && path === "api/pause") {
         const { entry, pause } = await body(request);
-        if (typeof pause !== "boolean") throw Error("Invalid pause");
+        if (![true,false,"today"].includes(pause)) throw Error("Invalid pause");
         return json(response, 200, runtime.preferences({ entry, pause }));
       }
       if (request.method === "PUT" && path === "api/config") {
