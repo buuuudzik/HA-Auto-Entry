@@ -1,4 +1,4 @@
-# AutoEntry 0.3.11
+# AutoEntry 0.3.12
 
 **Phone alerts** are opt-in per entrance. Enter separate Android and iOS mobile_app actions. Choose command or detected motion for the first alert. Only the open gate or unlocked lock status confirms success. Closing problems can be enabled independently. AutoEntry clears the warning two seconds before a scheduled retry. Alerts never initiate another attempt.
 
@@ -11,6 +11,7 @@
 With GeoTrigger 0.8.5, the arrival rule also applies when an occupied car shifts P → D/R after parking in **Near** and fresh GPS confirms it is approaching. A resumed arrival opens only a confirmed closed, stationary gate. Door rules are unchanged. Update both add-ons and Core integrations, then restart Home Assistant Core.
 
 Cards show the gate lamp on the right post and the lock on closed doors. Dashboard cards omit the text status line. A moving gate shows its percentage in the top-right corner of the scene. Motion can pause or reset autoclose. The full delay starts once the block clears.
+The **Car control** badge appears only when enabled.
 
 [Polski](#polski) · [Deutsch](#deutsch) · [Español](#español) · [Français](#français) · [Italiano](#italiano) · [Português](#português)
 
@@ -36,6 +37,7 @@ Lamp state changes within the last 3 seconds indicate movement, including a chan
 Z GeoTrigger 0.8.5 dojazd po postoju w strefie **Blisko** korzysta z istniejącej reguły przyjazdu, bez dodatkowego przełącznika. Po zmianie P → D/R auto musi być zajęte i dwa razy wyraźnie zbliżyć się według świeżych odczytów GPS. AutoEntry otwiera tylko potwierdzoną zamkniętą, nieruchomą bramę. Drzwi nadal respektują swoją regułę przyjazdu. Zaktualizuj oba dodatki i integracje, a następnie uruchom ponownie HA Core.
 
 Karty na dashboardzie nie mają tekstowej linii stanu. Procent otwarcia bramy w ruchu jest widoczny w prawym górnym rogu animacji. Na prawym słupku bramy widać stan lampki. Kłódka pojawia się tylko na zamkniętych drzwiach i pokazuje stan rygla. Przy wykryciu ruchu karta wyjaśnia wstrzymanie lub reset odliczania. Po zwolnieniu blokady odliczanie rusza od pełnego czasu.
+Etykieta **Sterowanie autem** jest widoczna tylko wtedy, gdy sterowanie jest aktywne.
 
 [Zainstaluj w Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
@@ -140,6 +142,8 @@ Obie karty domyślnie ukrywają wersje. Aby pokazać wersję karty i integracji,
 
 ## Deutsch
 
+Die Markierung **Fahrzeugsteuerung** erscheint nur bei aktiver Fahrzeugsteuerung.
+
 Mit GeoTrigger 0.8.5 gilt die bestehende Ankunftsregel auch nach dem Parken in der Nahzone, wenn GPS die Annäherung bestätigt. Nur ein nachweislich geschlossenes, stehendes Tor wird geöffnet.
 
 Handyhinweise pro Eingang für Öffnung, Bestätigung und Schließprobleme. Android- und iOS-Aktionen getrennt eintragen.
@@ -153,6 +157,8 @@ Version 0.3.10 benötigt die aktualisierte Integration und einen Neustart von HA
 Repository hinzufügen, AutoEntry installieren und starten. Unter **Zugang hinzufügen** den Kontakt und den Zustand bei geschlossenem Zugang auswählen. Für Türen das Schloss, für Tore die Blinkleuchte wählen. Die letzte Änderung zählt 3 s als Bewegung. Öffnungs- und Schließzeiten eingeben oder leer lassen, vollständig öffnen, mindestens 3 s warten und vollständig schließen. Messung prüfen. Nur der Kontakt bestätigt 100 %. Ohne bekannte Richtung fehlt die Schätzung. Steuerung und Automatik sind anfangs gesperrt. Cover oder Impulsausgänge wählen. GeoTrigger-Öffnen hat Vorrang. Ein Zustand sperrt dauerhaft, ein Impuls standardmäßig 1 s. Danach beginnt die Verzögerung. Fehler, Hinweise und Schließzeit erscheinen als Sensoren. Bei Fehlern meldet sich HA. Unter Einstellungen Integration und Karten installieren, HA Core neu starten und AutoEntry hinzufügen. Die optionale JavaScript-Ressource und Karten stehen oben. Sicherungen lassen sich in den Einstellungen ablegen.
 
 ## Español
+
+La etiqueta **Control por vehículo** solo aparece cuando está activo.
 
 Con GeoTrigger 0.8.5, la regla de llegada también se aplica al reanudar la marcha dentro de la zona cercana si el GPS confirma el acercamiento. Solo se abre un portón confirmado como cerrado e inmóvil.
 
@@ -168,6 +174,8 @@ Añade el repositorio, instala e inicia AutoEntry. Elige el contacto y su estado
 
 ## Français
 
+L’étiquette **Commande par véhicule** apparaît uniquement lorsque la commande est active.
+
 Avec GeoTrigger 0.8.5, la règle d’arrivée s’applique aussi après un stationnement dans la zone proche si le GPS confirme l’approche. Seul un portail confirmé fermé et immobile s’ouvre.
 
 Activez par entrée les alertes d’ouverture, de confirmation et de problème de fermeture. Séparez les actions Android et iOS.
@@ -182,6 +190,8 @@ Ajoutez le dépôt, installez et démarrez AutoEntry. Sélectionnez le contact e
 
 ## Italiano
 
+L’etichetta **Controllo tramite auto** compare solo quando il controllo è attivo.
+
 Con GeoTrigger 0.8.5, la regola di arrivo si applica anche dopo una sosta nella zona vicina se il GPS conferma l’avvicinamento. Si apre solo un cancello confermato chiuso e fermo.
 
 Attiva per ogni ingresso gli avvisi di apertura, conferma e problemi di chiusura. Separa le azioni Android e iOS.
@@ -195,6 +205,8 @@ Per la versione 0.3.10 aggiorna l’integrazione e riavvia HA Core. L’entità 
 Aggiungi il repository, installa e avvia AutoEntry. Scegli il contatto e lo stato di chiusura. Seleziona la serratura per porte e cancelletti oppure la luce lampeggiante per cancelli. Ogni variazione indica movimento per 3 s. Inserisci i due tempi oppure lascia i campi vuoti, apri completamente, attendi almeno 3 s e chiudi del tutto. Verifica la misura. Solo il contatto conferma il 100 %. Se la direzione è incerta può mancare la stima. Controllo e chiusura automatica inizialmente disattivati. Scegli cover o impulsi. L’apertura GeoTrigger ha priorità. Lo stato blocca finché attivo, l’impulso per 1 s di default. Poi inizia il conto alla rovescia. I sensori mostrano errore, attività e ora prevista. HA segnala gli errori. Installa integrazione e schede nelle impostazioni, riavvia HA Core e aggiungi AutoEntry. Risorsa JavaScript e schede sono indicate sopra. Trascina il backup nelle impostazioni per ripristinarlo.
 
 ## Português
+
+A etiqueta **Controlo pelo veículo** só aparece quando o controlo está ativo.
 
 Com o GeoTrigger 0.8.5, a regra de chegada aplica-se também após estacionar na zona próxima, se o GPS confirmar a aproximação. Só abre um portão confirmado como fechado e imóvel.
 

@@ -422,7 +422,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.3.11" &&
+          (await ha.call("auto_entry/status")).version === "0.3.12" &&
           subscriptions.size > 0
         );
       } catch {

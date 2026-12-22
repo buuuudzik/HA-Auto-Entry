@@ -415,7 +415,7 @@ function controls(r, t) {
       : "";
   const info = r.autoBlocked && !r.info ? t("autoBlocked") : r.info;
   return `<div class="chips"><span class="clock ${idle ? "idle" : ""} ${remaining != null && remaining <= 10 ? "alert" : ""}">${icon(paused ? "pause" : reason ? "restart" : "clock")}${t("autoClose")} · ${r.autocloseDisabled ? t("off") : remaining != null ? time + ' · <span data-due="' + Number(r.autoAt) + '">' + remaining + " s</span>" : duration}</span>
-  ${r.carControl ? `<span class="clock ${r.carControl==="on" ? "" : "idle"}">${icon("car")}${t("carControl")} · ${t(r.carControl==="on"?"carOn":r.carControl==="off"?"carOff":"carUnset")}</span>` : ""}
+  ${r.carControl === "on" ? `<span class="clock">${icon("car")}${t("carControl")}</span>` : ""}
   ${badge}
   ${r.scheduledOpen ? `<span class="tag motion">${icon("clock")}OPENED</span>` : r.blocked === "held" ? `<span class="tag motion">${icon("pin")}GeoTrigger</span>` : ""}</div>
   ${r.error && r.error !== "OK" ? `<div class="note alert">${icon("alert")}${esc(r.error)}</div>` : ""}
@@ -781,7 +781,7 @@ class AutoEntry extends HTMLElement {
                 return card({ ...r, autoAt, feedback }, t, admin, admin, true);
               })
               .join("")
-      }${c.show_version === true ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.11 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small>` : ""}</ha-card>`,
+      }${c.show_version === true ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.12 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small>` : ""}</ha-card>`,
     );
   }
   getCardSize() {

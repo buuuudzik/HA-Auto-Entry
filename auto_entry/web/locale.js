@@ -9,9 +9,6 @@ export const languages = {
 };
 const strings = {
   carControl: "Car control|Sterowanie autem|Fahrzeugsteuerung|Control por vehículo|Commande par véhicule|Controllo tramite auto|Controlo pelo veículo",
-  carOn: "On|Włączone|Ein|Activado|Activée|Attivo|Ligado",
-  carOff: "Off|Wyłączone|Aus|Desactivado|Désactivée|Disattivato|Desligado",
-  carUnset: "Not configured|Nie skonfigurowano|Nicht eingerichtet|Sin configurar|Non configurée|Non configurato|Não configurado",
   carHint: "Off ignores cars and shared places. Separate trackers, buttons and autoclose keep working.|Wyłączenie pomija auta i zbiorcze miejsca. Osobno przypisane lokalizatory, przyciski i autozamykanie nadal działają.|Aus ignoriert Autos und Sammelorte. Separate Tracker, Tasten und Automatik bleiben aktiv.|Desactivado ignora vehículos y lugares agrupados. Los localizadores separados, botones y cierre automático siguen activos.|Désactiver ignore les voitures et lieux groupés. Les balises séparées, boutons et la fermeture automatique restent actifs.|Disattivando si ignorano auto e luoghi aggregati. Localizzatori separati, pulsanti e chiusura automatica restano attivi.|Desligar ignora carros e locais agrupados. Localizadores individuais, botões e fecho automático continuam ativos.",
   on: "On|Wł.|Ein|Sí|Oui|Sì|Sim",
   alertTitle: "Phone alerts|Powiadomienia na telefon|Handyhinweise|Avisos al móvil|Alertes mobiles|Avvisi sul telefono|Avisos no telemóvel",

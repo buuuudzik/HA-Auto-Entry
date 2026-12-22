@@ -200,11 +200,16 @@ test("dashboard card hides the status line and shows only intermediate gate perc
   assert.match(render({id:"g",type:"gate",state:"closed",closed:true,percent:100}),/class="metric"/);
 });
 
-test("per-entrance car status is visible alongside autoclose without admin rights",()=>{
-  for (const [carControl,label] of [["off","Wyłączone"],["on","Włączone"],["unconfigured","Nie skonfigurowano"]]) {
-    const html=render({id:"front",type:"gate",carControl});
-    assert.ok(html.includes("Sterowanie autem · "+label));
-    assert.match(html,/Autozamykanie/);
-    assert.doesNotMatch(html,/data-settings=/);
+test("the car control badge is a bare label and appears only when enabled", () => {
+  for (const type of ["gate", "door"]) {
+    for (const compact of [false, true]) {
+      for (const carControl of ["on", "off", "unconfigured", undefined]) {
+        const html = card({ id: "front", type, duration: 600, carControl }, translate("pl"), false, false, compact);
+        if (carControl === "on") assert.match(html, /Sterowanie autem<\/span>/);
+        else assert.doesNotMatch(html, /Sterowanie autem/);
+        assert.match(html, /Autozamykanie/);
+        assert.doesNotMatch(html, /data-settings=/);
+      }
+    }
   }
 });
