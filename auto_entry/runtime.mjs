@@ -262,8 +262,9 @@ export function createRuntime({ ha, file }) {
       resume,
       reverse = false,
       cancel = false,
+      stepAction,
     }) {
-      if (!connected || !["open", "stop", "close"].includes(action))
+      if (!connected || !["open", "stop", "close", "step"].includes(action))
         throw Error("Offline");
       refresh();
       if (pauses.has(id)) throw Error("Entry paused");
@@ -275,10 +276,12 @@ export function createRuntime({ ha, file }) {
         return result;
       }
       const cmd = rows.find((r) => r.id === id)?.actions?.[action];
+      // The same cyclic relay may now correspond to a different step.
       if (
         !cmd ||
         !!cmd.reverse !== reverse ||
         !!cmd.cancel !== cancel ||
+        cmd.stepAction !== stepAction ||
         cmd.service_data.entity_id !== target
       ) {
         log(id, "manual.blocked", {
@@ -419,7 +422,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.3.9" &&
+          (await ha.call("auto_entry/status")).version === "0.3.10" &&
           subscriptions.size > 0
         );
       } catch {

@@ -388,11 +388,11 @@ export function controller(ha, log = () => {}) {
     );
     if (m.alert?.update(r,now)) m.alert = null;
     const secured = r.closed && (gate || r.lock === "locked");
-    if (r.state === "unknown") m.next = null;
-    else if (r.closed && !r.moving) m.next = "open";
+    if (r.state === "unknown" || (r.closed && !r.moving)) m.next = null;
     else if (r.moving)
       m.next =
         r.state === "opening" ? "close" : r.state === "closing" ? "open" : null;
+    if (r.moving) m.stepStartUntil = null;
     if (m.pending) {
       const p = m.pending;
       if (!r.moving) p.stopped = true;
@@ -526,6 +526,8 @@ export function controller(ha, log = () => {}) {
     function reserve(a, token, source = "manual") {
       const cmd = actions[a];
       if (!cmd) throw Error("Action blocked");
+      const step = a === "step";
+      if (step) a = cmd.stepAction;
       if (a !== "open" || cmd.reverse) m.alert = null;
       if (a === "stop") {
         m.stoppedRequest = priority;
@@ -550,13 +552,14 @@ export function controller(ha, log = () => {}) {
         };
       }
       const physical = cmd.reverse ? "stop" : a;
+      if (step && physical !== "stop") m.stepStartUntil = now + 5000;
       if (closeEnabled) {
         clearProblem();
         m.warned = false;
         m.confirmClose = physical === "close" ? now + c.mobileAlerts.seconds*1000 : null;
       }
       if (physical === "open" && !m.alert) m.alert = alerts.start(e,r,now,source,t);
-      tracker?.command(physical, now);
+      if (physical !== "pulse") tracker?.command(physical, now);
       if (physical === "stop") m.stopUntil = now + 3000;
       else if (cmd.service_data.entity_id === c.cycle) m.next = null;
       return cmd;
@@ -805,8 +808,33 @@ export function controller(ha, log = () => {}) {
       delete actions.open;
       delete actions.close;
     }
+    if (gate) {
+      const a = m.pending || r.moving ? "stop" : r.closed ? "open" :
+        r.state === "opened" ? "close" : m.next || (c.cycle ? "pulse" : null);
+      const cycle = !c.cover && c.cycle;
+      const cmd = cycle && !m.pending
+        ? service(cycle, cycle.startsWith("switch.") ? "turn_on" : "press")
+        : actions[a];
+      let reason;
+      if (r.disabled) reason = config.disabled ? "systemOff" : "zoneOff";
+      else if (r.state === "unknown" || r.closed == null) reason = "noInput";
+      else if (a !== "stop" && priority) reason = planned ? "weekActive" : "geoPriority";
+      // An undirected pulse can close the gate even when its direction is unknown.
+      else if ((a === "close" || a === "pulse") && r.blocked) reason = r.blocked;
+      else if (!m.pending && (a === "stop"
+        ? now < m.stopUntil
+        : now < Math.max(m.cooldown ?? 0, m.stopUntil ?? 0, m.stepStartUntil ?? 0)))
+        reason = "commandBusy";
+      else if (!a) reason = "unsafePulse";
+      else if (!cmd || (!cycle && r.manualOnly.includes(a)))
+        reason = r.reasons[a] ?? "noControl";
+      else if (!cmd.cancel && !ready(cmd))
+        reason = cycle ? state(cycle) === "on" ? "commandBusy" : "cycleOffline" : "noInput";
+      if (reason) r.reasons.step = reason;
+      else actions.step = { ...cmd, stepAction: a };
+    }
     if (paused) {
-      for (const action of ["open","stop","close"]) {
+      for (const action of ["open","stop","close","step"]) {
         delete actions[action];
         r.reasons[action] = "automationPaused";
       }

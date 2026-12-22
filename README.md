@@ -1,4 +1,4 @@
-# AutoEntry 0.3.9
+# AutoEntry 0.3.10
 
 **Phone alerts** are opt-in per entrance. Enter separate Android and iOS mobile_app actions. Choose command or detected motion for the first alert. Only the open gate or unlocked lock status confirms success. Closing problems can be enabled independently. AutoEntry clears the warning two seconds before a scheduled retry. Alerts never initiate another attempt.
 
@@ -12,9 +12,11 @@ Cards show the gate lamp on the right post and the lock on closed doors. Dashboa
 
 [Polski](#polski) · [Deutsch](#deutsch) · [Español](#español) · [Français](#français) · [Italiano](#italiano) · [Português](#português)
 
-Local gate, door and wicket control for Home Assistant on amd64 and aarch64. New zones and zones migrated from 0.1.x start with control and autoclose disabled. For 0.3.9 reinstall the integration and cards, restart Home Assistant Core and refresh the dashboard. Each entrance has a command selector. Gates accept `open`, `stop` and `close`. Locks accept `open` (unlock) and `close` (lock). Accepted dashboard commands also update the command selector. Acknowledgements ending in `_received` do not confirm physical movement. A shared cyclic contact supports all three gate actions. A dedicated close input takes precedence. GeoTrigger holds override conflicting user commands. Every command from a linked car or tracker resets autoclose. The full delay starts once all requests and blockers clear, if enabled. Explicit close commands work independently. Disable any overlapping Node-RED flows before enabling a zone.
+Local gate, door and wicket control for Home Assistant on amd64 and aarch64. New zones and zones migrated from 0.1.x start with control and autoclose disabled. For 0.3.10 reinstall the integration and cards, restart Home Assistant Core and refresh the dashboard. Each entrance has a command selector. Gates accept `open`, `stop`, `close` and `step`. Locks accept `open` (unlock) and `close` (lock). Accepted dashboard commands also update the command selector. Acknowledgements ending in `_received` do not confirm physical movement. GeoTrigger holds override conflicting user commands. Every command from a linked car or tracker resets autoclose. The full delay starts once all requests and blockers clear, if enabled. Explicit close commands work independently. Disable any overlapping Node-RED flows before enabling a zone.
 
-Choose a cover or self-resetting pulse outputs for a gate. For locks, opening means unlocking. Automatic locking requires a closed contact. Dashboard buttons can repeat direct commands even with stale readings. Check the door before locking manually. A shared relay will not pulse if it could trigger a different action. Global and zone disable switches suppress all commands through AutoEntry. GeoTrigger open requests take priority over closing. Choose individual pairs for per-source opening switches. Presence rules apply per entrance to timers and GeoTrigger closing. Invert a detector to block on false or invert an event window to permit closure only during that window. State blockers remain active while matched. Pulse blockers expire after one second by default, then the full zone delay starts. Missing signals block closing within their selected scope. A failed autoclose creates a persistent notification and calls optional comma-separated notify services. The widgets show a local countdown from the scheduled timestamp. Manual actions require control permission for the target. Settings require an administrator or HA automation. The card gear opens per-entry controls for admins, including autoclose, delay in seconds and GeoTrigger modes. Active requests can take effect on save. A walking figure shows detected motion.
+Select `step` in `select.auto_entry_<id>_command` to stop a moving gate. With a cover or separate inputs, the next call after the gate settles starts it in the opposite direction. With **Cyclic pulse** configured, each allowed call sends one pulse to that contact and the drive handles the sequence. A pulse that may close the gate respects the same closing blocks as a manual close.
+
+Choose a cover or self-resetting pulse outputs for a gate. For locks, opening means unlocking. Automatic locking requires a closed contact. Dashboard buttons can repeat direct commands even with stale readings. Check the door before locking manually. Explicit `open` and `close` will not pulse a shared relay if it could trigger a different action. Global and zone disable switches suppress all commands through AutoEntry. GeoTrigger open requests take priority over closing. Choose individual pairs for per-source opening switches. Presence rules apply per entrance to timers and GeoTrigger closing. Invert a detector to block on false or invert an event window to permit closure only during that window. State blockers remain active while matched. Pulse blockers expire after one second by default, then the full zone delay starts. Missing signals block closing within their selected scope. A failed autoclose creates a persistent notification and calls optional comma-separated notify services. The widgets show a local countdown from the scheduled timestamp. Manual actions require control permission for the target. Settings require an administrator or HA automation. The card gear opens per-entry controls for admins, including autoclose, delay in seconds and GeoTrigger modes. Active requests can take effect on save. A walking figure shows detected motion.
 
 [Install in Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
@@ -44,7 +46,7 @@ W integracji AutoEntry każda brama ma własne urządzenie z encjami **Stan** i 
 
 **Ograniczenia.** Tylko czujnik zamknięcia potwierdza 100%. Wartość 0% wynika z czasu. Pierwszy cykl częściowy może zaniżyć wynik nauki. Bez krańcówki otwarcia nie da się potwierdzić pełnego otwarcia ani pewnie wykryć każdej zmiany kierunku. Po restarcie przy niezamkniętej bramie lub po niejednoznacznym ruchu procent może być niedostępny do kolejnego zamknięcia. Nie używaj oszacowania jako zabezpieczenia.
 
-### Sterowanie w wersji 0.3.9
+### Sterowanie w wersji 0.3.10
 
 Podczas oczekiwania na wykonanie polecenia GeoTrigger sensor informacji wejścia udostępnia atrybut `geo_wait`. Aktualizacja integracji jest potrzebna do rejestrowania tego okresu na mapie GeoTrigger. Utrata wiarygodnej pozycji auta anuluje oczekujące polecenie tego źródła.
 
@@ -81,7 +83,7 @@ W edytorze wejścia rozwiń **Powiadomienia na telefon**. Obie opcje są domyśl
 
 Wpisz encję wyjścia, np. `switch.esp32_001_gpio1`, tylko w pole **Impuls cykliczny**. Jeśli wspólny styk jest obecnie w polu **Otwórz**, użyj przycisku przeniesienia i zapisz. Osobne wyjścia są opcjonalne. Wypełnione pole **Zamknij** ma pierwszeństwo dla zamykania.
 
-Przy zmianie kierunku przez wspólny styk AutoEntry najpierw zatrzymuje napęd. Drugi impuls jest możliwy po co najmniej 3 s od polecenia i 3 s bez zmiany lampki. Oczekiwanie wygasa po 30 s. Ponowne polecenie Stop anuluje oczekujący start. Kierunek kolejnego impulsu zależy od ostatniego ruchu. Przy nieznanej historii, np. po restarcie z niezamkniętą bramą, AutoEntry wstrzyma niepewny impuls. Po zatrzymaniu przy aktywnej krańcówce zamknięcia zna ponownie punkt odniesienia. Napęd musi obsługiwać sekwencję ruch, stop, ruch w przeciwną stronę.
+Gdy `open` lub `close` wymaga zmiany kierunku przez wspólny styk, AutoEntry najpierw zatrzymuje napęd. Drugi impuls jest możliwy po co najmniej 3 s od polecenia i 3 s bez zmiany lampki. Oczekiwanie wygasa po 30 s. Ponowne polecenie Stop anuluje oczekujący start. Kierunek kolejnego impulsu zależy od ostatniego ruchu. Przy nieznanej historii, np. po restarcie z niezamkniętą bramą, AutoEntry wstrzyma niepewną komendę kierunkową. Po zatrzymaniu przy aktywnej krańcówce zamknięcia zna ponownie punkt odniesienia. Napęd musi obsługiwać sekwencję ruch, stop, ruch w przeciwną stronę.
 
 ### Polecenia z automatyzacji HA
 
@@ -90,10 +92,12 @@ action: select.select_option
 target:
   entity_id: select.auto_entry_brama_wjazdowa_command
 data:
-  option: "open"
+  option: "step"
 ```
 
-Dla bramy użyj `open`, `stop` lub `close`. Drzwi i furtki przyjmują `open` (odrygluj) i `close` (zarygluj). Po przyjęciu polecenia z karty selektor zapisuje np. `open_received`. Oznacza to przyjęcie żądania przez integrację. Faktyczne odryglowanie potwierdza stan zamka. Stan `idle` oznacza brak komendy po uruchomieniu. Stan `open_received`, `stop_received` lub `close_received` potwierdza odbiór polecenia przez selektor, również po odrzuceniu przez blokadę. Powtórzenie tej samej komendy jest możliwe. Sprawdzaj stan fizyczny i diagnostykę. Wybór samego potwierdzenia nie wysyła impulsu.
+Dla bramy użyj `open`, `stop`, `close` lub `step`. Przy sterowaniu przez `cover` lub osobne styki `step` zatrzymuje ruch, a dopiero następne wywołanie po zatrzymaniu uruchamia ruch w przeciwną stronę. Jeśli ustawiono **Impuls cykliczny**, każde dozwolone `step` wysyła jeden impuls do wspólnego styku, a sekwencją steruje napęd. Nadal obowiązują blokady zamknięcia. Napęd drzwi ze stykiem cyklicznym skonfiguruj jako bramę; wejście skonfigurowane jako zamek przyjmuje `open` (odrygluj) i `close` (zarygluj).
+
+Potwierdzenie, np. `step_received`, oznacza odbiór polecenia, nie wykonanie ruchu. Stan `idle` oznacza brak komendy po uruchomieniu. Można wielokrotnie wywołać tę samą opcję. Wybór samego potwierdzenia nie wysyła impulsu.
 
 ## Home Assistant
 
@@ -117,7 +121,7 @@ Obie karty domyślnie ukrywają wersje. Aby pokazać wersję karty i integracji,
 
 | Example entity | Values |
 | --- | --- |
-| `select.auto_entry_brama_wjazdowa_command` | `open`, `stop`, `close` |
+| `select.auto_entry_brama_wjazdowa_command` | `open`, `stop`, `close`, `step` |
 | `sensor.auto_entry_brama_wjazdowa_status` | `closed`, `opening`, `opened`, `closing`, `moving`, `partial`, `not_closed`, `unknown` |
 | `sensor.auto_entry_brama_wjazdowa_percent_closed` | Gate position, 0% open to 100% closed, unavailable when undetermined |
 | `switch.auto_entry_disabled` | On blocks all AutoEntry commands |
@@ -136,7 +140,7 @@ Handyhinweise pro Eingang für Öffnung, Bestätigung und Schließprobleme. Andr
 
 Die Karten zeigen die Leuchte am rechten Torpfosten und das Schloss an geschlossenen Türen. Dashboard-Karten verzichten auf die Statuszeile. Ein fahrendes Tor zeigt den Prozentwert oben rechts in der Animation. Bewegung kann den Timer anhalten oder zurücksetzen. Nach der Freigabe beginnt die volle Wartezeit.
 
-Version 0.3.9 benötigt die aktualisierte Integration und einen Neustart von HA Core. Ein Impulskontakt genügt. Die Entität command akzeptiert open, stop und close. Nach der letzten GeoTrigger-Freigabe wird nach einer Sekunde geschlossen, sofern keine neue Öffnungsanforderung oder Sperre vorliegt.
+Version 0.3.10 benötigt die aktualisierte Integration und einen Neustart von HA Core. Die Befehlsentität für Tore akzeptiert `open`, `stop`, `close` und `step`. `step` stoppt das Tor; der nächste Aufruf fährt in Gegenrichtung. Bei einem Impulskontakt sendet jeder zulässige Aufruf genau einen Impuls. Nach der letzten GeoTrigger-Freigabe wird nach einer Sekunde geschlossen, sofern keine neue Öffnungsanforderung oder Sperre vorliegt.
 
 [In Home Assistant installieren](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
@@ -148,7 +152,7 @@ Activa por entrada los avisos de apertura, confirmación y problemas de cierre. 
 
 Las tarjetas muestran la luz en el poste derecho y el candado en las puertas cerradas. Las tarjetas del panel omiten la línea de estado. Un portón en movimiento muestra el porcentaje arriba a la derecha de la animación. El movimiento puede pausar o reiniciar el cierre automático. Al terminar el bloqueo empieza el plazo completo.
 
-En 0.3.9 actualiza la integración y reinicia HA Core. Basta un contacto cíclico. La entidad command acepta open, stop y close. Al liberarse la última solicitud de apertura de GeoTrigger, el cierre se solicita tras un segundo salvo que llegue otra solicitud de apertura o un bloqueo.
+En 0.3.10 actualiza la integración y reinicia HA Core. La entidad de control del portón acepta `open`, `stop`, `close` y `step`. `step` detiene el portón y la siguiente llamada invierte el sentido. Con un contacto cíclico, cada llamada permitida envía un solo impulso. Al liberarse la última solicitud de apertura de GeoTrigger, el cierre se solicita tras un segundo salvo que llegue otra solicitud de apertura o un bloqueo.
 
 [Instalar en Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
@@ -160,7 +164,7 @@ Activez par entrée les alertes d’ouverture, de confirmation et de problème d
 
 Les cartes affichent le feu sur le pilier droit et le cadenas sur les portes fermées. Les cartes du tableau de bord n’ont plus de ligne d’état. Un portail en mouvement affiche son pourcentage en haut à droite de l’animation. Un mouvement peut suspendre ou réinitialiser le décompte. Le délai complet repart à la levée du blocage.
 
-Pour la version 0.3.9, réinstallez l’intégration et redémarrez HA Core. Un contact cyclique suffit. La commande accepte open, stop et close. Une seconde après la fin de la dernière demande d’ouverture GeoTrigger, la fermeture est demandée sauf nouvelle demande d’ouverture ou blocage.
+Pour la version 0.3.10, réinstallez l’intégration et redémarrez HA Core. L’entité de commande du portail accepte `open`, `stop`, `close` et `step`. `step` arrête le portail ; l’appel suivant le fait repartir en sens inverse. Avec un contact cyclique, chaque appel autorisé envoie une seule impulsion. Une seconde après la fin de la dernière demande d’ouverture GeoTrigger, la fermeture est demandée sauf nouvelle demande d’ouverture ou blocage.
 
 [Installer dans Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
@@ -172,7 +176,7 @@ Attiva per ogni ingresso gli avvisi di apertura, conferma e problemi di chiusura
 
 Le schede mostrano la luce sul montante destro e il lucchetto sulle porte chiuse. Le schede della dashboard non hanno la riga di stato. Un cancello in movimento mostra la percentuale in alto a destra nell’animazione. Il movimento può sospendere o azzerare il conto alla rovescia. Al termine del blocco riparte il tempo completo.
 
-Per la versione 0.3.9 aggiorna l’integrazione e riavvia HA Core. Basta un contatto ciclico. Il comando accetta open, stop e close. La chiusura viene richiesta un secondo dopo la fine dell’ultima richiesta di apertura GeoTrigger, salvo nuovi blocchi o richieste di apertura.
+Per la versione 0.3.10 aggiorna l’integrazione e riavvia HA Core. L’entità di comando del cancello accetta `open`, `stop`, `close` e `step`. `step` ferma il cancello; la chiamata successiva lo muove in direzione opposta. Con un contatto ciclico, ogni chiamata consentita invia un solo impulso. La chiusura viene richiesta un secondo dopo la fine dell’ultima richiesta di apertura GeoTrigger, salvo nuovi blocchi o richieste di apertura.
 
 [Installa in Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 
@@ -184,7 +188,7 @@ Ative por entrada os avisos de abertura, confirmação e problemas de fecho. Sep
 
 Os cartões mostram a luz no pilar direito e o cadeado nas portas fechadas. Os cartões do painel omitem a linha de estado. Um portão em movimento mostra a percentagem no canto superior direito da animação. O movimento pode suspender ou reiniciar a contagem. Após o desbloqueio, começa o intervalo completo.
 
-Na versão 0.3.9 atualize a integração e reinicie o HA Core. Basta um contacto cíclico. A entidade command aceita open, stop e close. O fecho é pedido um segundo após terminar o último pedido de abertura GeoTrigger, salvo novo pedido de abertura ou bloqueio.
+Na versão 0.3.10 atualize a integração e reinicie o HA Core. A entidade de comando do portão aceita `open`, `stop`, `close` e `step`. `step` para o portão; a próxima chamada move-o na direção oposta. Com um contacto cíclico, cada chamada autorizada envia um único impulso. O fecho é pedido um segundo após terminar o último pedido de abertura GeoTrigger, salvo novo pedido de abertura ou bloqueio.
 
 [Instalar no Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fbuuuudzik%2FHA-Auto-Entry)
 

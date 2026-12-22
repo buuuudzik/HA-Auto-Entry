@@ -19,7 +19,7 @@ class Command(Setting, SelectEntity):
     def apply(self, row, connected):
         if self._value != row["type"]:
             self._commands = (
-                ["open", "stop", "close"]
+                ["open", "stop", "close", "step"]
                 if row["type"] == "gate"
                 else ["open", "close"]
             )

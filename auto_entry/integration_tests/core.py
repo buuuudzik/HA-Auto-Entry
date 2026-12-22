@@ -43,7 +43,7 @@ async def run(home):
         devices = dr.async_get(hass)
         sensors = lambda: er.async_entries_for_config_entry(registry, entry.entry_id)
         owners = lambda: dr.async_entries_for_config_entry(devices, entry.entry_id)
-        await wait_for(lambda: len(sensors()) == 19)
+        await wait_for(lambda: len(sensors()) == 21)
         print([i.entity_id for i in sensors()])
         assert len(owners()) == 3 and all(
             i.device_id and i.unique_id for i in sensors()
@@ -108,6 +108,8 @@ async def run(home):
         assert hass.states.get(gate_command).state == "idle"
         assert "stop" in hass.states.get(gate_command).attributes["options"]
         assert "stop" not in hass.states.get(door_command).attributes["options"]
+        assert "step" in hass.states.get(gate_command).attributes["options"]
+        assert "step" not in hass.states.get(door_command).attributes["options"]
         assert (
             registry.async_get(gate_command).device_id
             == registry.async_get(request).device_id
@@ -149,7 +151,7 @@ async def run(home):
         hass.services.async_register("cover", "open_cover", fake_cover)
         cmd, _ = hass.data["websocket_api"]["auto_entry/command"]
 
-        async def manual(name, target="drive"):
+        async def manual(name, target="drive", action="open"):
             nonlocal result
             result = asyncio.get_running_loop().create_future()
             connection.context = lambda _: core.Context(user_id=users[name].id)
@@ -161,7 +163,7 @@ async def run(home):
                 {
                     "id": 3,
                     "type": "auto_entry/command",
-                    "action": "open",
+                    "action": action,
                     "entry": target,
                 },
             )
@@ -170,7 +172,8 @@ async def run(home):
         for pause in (True, "today"):
             await edit_settings("admin", pause=pause)
             assert await manual("admin") == "automationPaused"
-            for action in ("open", "stop", "close"):
+            assert await manual("admin", action="step") == "automationPaused"
+            for action in ("open", "stop", "close", "step"):
                 await change(gate_command, "select_option", option=action)
             assert hass.states.get(gate_command).state == "idle"
             assert not commands
@@ -200,7 +203,10 @@ async def run(home):
             await change(switch, "turn_off")
             await wait_for(lambda: hass.states.get(switch).state == "off")
         assert not commands
-        assert await manual("user") == {}
+        assert await manual("restricted", action="step") == "unauthorized"
+        assert await manual("user", action="step") == {}
+        ack = hass.states.get(gate_command)
+        assert ack.state == "step_received" and ack.context.user_id == users["user"].id
         assert commands == [(users["user"].id, "cover.drive")]
         await asyncio.sleep(2)
         assert await manual("admin") == {}
@@ -260,6 +266,11 @@ async def run(home):
         assert 80 < (due - datetime.now(timezone.utc)).total_seconds() <= 85
         await change(auto_switch, "turn_on")
         await wait_for(lambda: hass.states.get(auto_at).state == "unknown")
+        await select("step")
+        assert hass.states.get(gate_command).state == "step_received"
+        assert commands.count(cycle_command) == 4
+        await select("step_received")
+        assert commands.count(cycle_command) == 4
         assert await hass.config_entries.async_reload(entry.entry_id)
         await wait_for(
             lambda: (

@@ -124,11 +124,69 @@ test("door only locks with closed contact, notifies on open leaf", () => {
 });
 test("cycle never guesses after restart, accepts observed opening", () => {
   const { step, calls } = setup({ cover: null, cycle: "switch.pulse" });
-  assert.deepEqual(step(0).actions, {});
+  const { step: pulse, ...directional } = step(0, { state: "not_closed" }).actions;
+  assert.deepEqual(directional, {});
+  assert.equal(pulse.stepAction, "pulse");
   step(1, { moving: true, state: "opening" });
   step(2);
   step(7);
   assert.deepEqual(calls, ["turn_on"]);
+});
+test("step uses one direction or stop per request with a cover or separate contacts", () => {
+  for (const opts of [{}, {
+    cover: null, open: "button.open", stop: "button.stop", close: "button.close",
+  }]) {
+    const { step, ctrl, calls } = setup({ autocloseDisabled: true, ...opts });
+    const press = (sec, state, expected) => {
+      const { actions } = step(sec, state);
+      assert.equal(actions.step?.stepAction, expected);
+      const cmd = ctrl.reserve("drive", "step", "token");
+      assert.equal(cmd.reverse, undefined);
+      assert.equal(cmd.service, opts.open ? "press" : expected + "_cover");
+      if (opts.open) assert.equal(cmd.service_data.entity_id, opts[expected]);
+    };
+    const partial = { state: "partial" };
+    press(1, closed, "open");
+    assert.equal(step(1.9, closed).actions.step, undefined);
+    press(2, { state: "opening", moving: true }, "stop");
+    assert.equal(step(4.9, partial).actions.step, undefined);
+    press(5, partial, "close");
+    press(6, { state: "closing", moving: true }, "stop");
+    press(9, partial, "open");
+    assert.deepEqual(calls, []);
+  }
+});
+test("step sends the same single pulse for all phases of a cyclic contact", () => {
+  const { step, ctrl } = setup({ cover: null, cycle: "button.cycle", autocloseDisabled: true });
+  for (const [sec, state, physical] of [
+    [1, closed, "open"],
+    [2, { state: "opening", moving: true }, "stop"],
+    [5, { state: "partial" }, "close"],
+    [6, { state: "closing", moving: true }, "stop"],
+    [9, { state: "partial" }, "open"],
+  ]) {
+    assert.equal(step(sec, state).actions.step?.stepAction, physical);
+    assert.deepEqual(ctrl.reserve("drive", "step", "token"), {
+      domain: "button", service: "press", service_data: { entity_id: "button.cycle" },
+      stepAction: physical,
+    });
+  }
+});
+test("step permits stopping but does not bypass closing blocks or guess a direction", () => {
+  const { step, ctrl, set } = setup({
+    cover: null, cycle: "switch.pulse", autocloseDisabled: true,
+    blocks: [{ ...motion, autoOnly: false, mode: "level" }],
+  });
+  set(motion.id, "on");
+  assert.equal(step(0, closed).actions.step?.stepAction, "open");
+  assert.equal(step(1, { state: "not_closed" }).reasons.step, "obstacle");
+  assert.equal(step(2, { state: "opening", moving: true }).actions.step?.stepAction, "stop");
+  ctrl.reserve("drive", "step", "token");
+  assert.equal(step(5, { state: "partial" }).reasons.step, "obstacle");
+  assert.equal(step(6, { ...closed, pauseUntil: 10000 }).reasons.step, "automationPaused");
+  set(motion.id, "off");
+  set("switch.pulse", "on");
+  assert.equal(step(10, closed).actions.step, undefined);
 });
 test("invalid outputs and durations rejected", () => {
   for (const bad of [

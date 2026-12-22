@@ -25,7 +25,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.3.9",
+        "version": "0.3.10",
         "connected": result["connected"],
         "statuses": [
             {
@@ -143,6 +143,8 @@ async def run_command(hass, entry_id, action, context, user=None, widget=False):
         "reverse": cmd.get("reverse", False),
         "cancel": cmd.get("cancel", False),
     }
+    if "stepAction" in cmd:
+        payload["stepAction"] = cmd["stepAction"]
 
     async def reserve():
         async with session.post("http://localhost/manual", json=payload) as response:
@@ -206,7 +208,7 @@ async def async_setup(hass, config):
         {
             vol.Required("type"): "auto_entry/command",
             vol.Required("entry"): str,
-            vol.Required("action"): vol.In(["open", "stop", "close"]),
+            vol.Required("action"): vol.In(["open", "stop", "close", "step"]),
         }
     )
     @websocket_api.async_response
