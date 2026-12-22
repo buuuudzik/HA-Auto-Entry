@@ -652,9 +652,9 @@ const carPair = "sensor.car_tesla_place_dom_open_request";
 function vehicleScenario(door, rules, id = carPair, disabled = false) {
   const mock = setup({ geo:[{ id, disabled, rules }] }, door);
   let current;
-  const event = (sec, kind, reading, otherOpen = false) => {
-    if (kind) current = { kind, time: sec * 1000, otherOpen };
-    const active = ["D", "arrival"].includes(kind) || otherOpen;
+  const event = (sec, kind, reading, otherOpen = false, details = {}) => {
+    if (kind) current = { kind, time: sec * 1000, otherOpen, ...details };
+    const active = ["D", "arrival", "resumedArrival"].includes(kind) || otherOpen || details.otherResumed === true;
     mock.states.set(id, { state:String(active), attributes:{ geo_trigger:true, auto_entry:current } });
     mock.set(id.replace("_open_", "_close_"), String(!!kind && kind !== "inside" && !active));
     return mock.step(sec, reading);
@@ -662,6 +662,37 @@ function vehicleScenario(door, rules, id = carPair, disabled = false) {
   event(0, null, door ? { ...closed, lock:"locked" } : closed);
   return { ...mock, event };
 }
+
+test("resumed arrival opens only a confirmed closed gate and is not replayed by a held level", () => {
+  for (const id of [carPair, "sensor.place_dom_open_request"]) {
+    const { event, calls, step } = vehicleScenario(false, undefined, id);
+    event(1, "resumedArrival", { ...closed, state: "closing", moving: true });
+    step(2, closed);
+    assert.deepEqual(calls, []);
+    event(3, "resumedArrival", closed);
+    step(4, { closed: false, state: "opened" });
+    step(5, closed);
+    assert.deepEqual(calls, ["open_cover"]);
+  }
+});
+
+test("resumed arrival does not bypass close-only mode or the default door unlock rule", () => {
+  const door = vehicleScenario(true);
+  const gate = vehicleScenario(false, undefined, carPair, true);
+  door.event(1, "resumedArrival", { ...closed, lock: "locked" });
+  gate.event(1, "resumedArrival", closed);
+  assert.deepEqual(door.calls, []);
+  assert.deepEqual(gate.calls, []);
+});
+
+test("resumed arrival follows a custom door rule and another car's resumed hold does not open a gate", () => {
+  const door = vehicleScenario(true, { arrival: "open" });
+  const gate = vehicleScenario(false, undefined, "sensor.place_dom_open_request");
+  door.event(1, "resumedArrival", { ...closed, lock: "locked" });
+  gate.event(1, "parkOutside", closed, false, { otherResumed: true });
+  assert.deepEqual(door.calls, ["unlock"]);
+  assert.deepEqual(gate.calls, []);
+});
 
 test("gate delays departure, cancels on arrival and ignores released parking requests", () => {
   const { event, calls, step } = vehicleScenario(false);
