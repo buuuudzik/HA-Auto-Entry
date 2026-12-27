@@ -478,7 +478,19 @@ export function controller(ha, log = () => {}) {
     const stable = gate
       ? r.moving === false
       : r.lock === "unlocked" || r.lock === "jammed";
+    // A cyclic switch must actually have released. HA button states, in
+    // contrast, can legitimately be "unknown" until the first press.
+    const relay = c.cycle && state(c.cycle);
+    const relayIssue = !c.cycle ? null :
+      !relay || relay === "unavailable" ? "cycleOffline" :
+      c.cycle.startsWith("switch.") && relay !== "off"
+        ? relay === "on" ? "relayHeld" : "cycleOffline" : null;
+    const uncertain = gate && c.cycle && !c.close && r.moving === false &&
+      r.closed === false && !m.next;
+    const noAutoDirection = gate && c.cycle && !c.close &&
+      (relayIssue || m.next !== "close");
     const eligible = !(
+      noAutoDirection ||
       paused ||
       r.disabled ||
       c.autocloseDisabled ||
@@ -506,6 +518,7 @@ export function controller(ha, log = () => {}) {
     const actions = {};
     const ready = (cmd) => {
       const id = cmd.service_data.entity_id;
+      if (id === c.cycle && relayIssue) return false;
       return (
         state(id) !== "unavailable" &&
         !(id.startsWith("switch.") && state(id) === "on")
@@ -568,7 +581,7 @@ export function controller(ha, log = () => {}) {
         m.confirmClose = physical === "close" ? now + c.mobileAlerts.seconds*1000 : null;
       }
       if (physical === "open" && !m.alert) m.alert = alerts.start(e,r,now,source,t);
-      if (physical !== "pulse") tracker?.command(physical, now);
+      tracker?.command(physical, now);
       if (physical === "stop") m.stopUntil = now + 3000;
       else if (cmd.service_data.entity_id === c.cycle) m.next = null;
       return cmd;
@@ -701,8 +714,6 @@ export function controller(ha, log = () => {}) {
       (rule) =>
         !state(rule.id) || ["unknown", "unavailable"].includes(state(rule.id)),
     );
-    const uncertain =
-      gate && c.cycle && !c.close && !r.moving && !r.closed && !m.next;
     function errorMessage() {
       if (m.failed) return t("failed");
       if (now < m.commandErrorUntil) return t("commandError");
@@ -712,8 +723,7 @@ export function controller(ha, log = () => {}) {
       if (lost) return t("lostBlock");
       if (r.disabled) return "OK";
       if (gate && !c.close && !c.cover && !c.cycle) return t("noOutput");
-      if (gate && c.cycle && state(c.cycle) === "unavailable")
-        return t("cycleOffline");
+      if (gate && relayIssue) return t(relayIssue);
       if (uncertain) return t("uncertain");
       return "OK";
     }
@@ -759,7 +769,7 @@ export function controller(ha, log = () => {}) {
     r.info = t(activity());
     if (closeEnabled && !secured && !open) {
       // A sustained obstacle can prevent the normal timer from even starting.
-      const blocked = r.blocked || r.autoBlocked || (!gate && !r.closed) ||
+      const blocked = noAutoDirection || r.blocked || r.autoBlocked || (!gate && !r.closed) ||
         r.lock==="jammed" || r.state==="unknown" || missing;
       if (blocked && !c.autocloseDisabled && !geoBusy && !r.moving && !m.pending)
         m.blockDue ??= previousDeadline ?? now + c.duration*1000;
@@ -773,7 +783,7 @@ export function controller(ha, log = () => {}) {
           r.closed == null || r.state==="unknown" || r.lock==="unknown" ? "noInput" :
           lost ? "lostBlock" : missing ? "missing" :
           r.autoBlocked ? "obstacle" : !gate && !r.closed ? "leaf" :
-          uncertain ? "uncertain" : gate && !c.close && !c.cover && !c.cycle ? "noOutput" :
+          relayIssue ? relayIssue : uncertain ? "uncertain" : gate && !c.close && !c.cover && !c.cycle ? "noOutput" :
           gate && state(c.close || c.cover || c.cycle)==="unavailable" ? "noInput" :
           unconfirmed || m.failed ? "alertUnconfirmed" : "noControl";
         const devices = r.blockers.length && ["lostBlock","obstacle"].includes(reason)
@@ -810,7 +820,7 @@ export function controller(ha, log = () => {}) {
         r.manualOnly.push(a);
       } else if (direct) r.reasons[a] = "noInput";
       else if (!c.cycle) r.reasons[a] = "noControl";
-      else if (state(c.cycle) === "unavailable") r.reasons[a] = "cycleOffline";
+      else if (relayIssue) r.reasons[a] = relayIssue;
       else r.reasons[a] = "unsafePulse";
     }
     if (priority) {
@@ -819,6 +829,7 @@ export function controller(ha, log = () => {}) {
     }
     if (gate) {
       const a = m.pending || r.moving ? "stop" : r.closed ? "open" :
+        uncertain ? "pulse" :
         r.state === "opened" ? "close" : m.next || (c.cycle ? "pulse" : null);
       const cycle = !c.cover && c.cycle;
       const cmd = cycle && !m.pending
@@ -830,6 +841,8 @@ export function controller(ha, log = () => {}) {
       else if (a !== "stop" && priority) reason = planned ? "weekActive" : "geoPriority";
       // An undirected pulse can close the gate even when its direction is unknown.
       else if ((a === "close" || a === "pulse") && r.blocked) reason = r.blocked;
+      else if (a === "pulse" && (r.autoBlocked || geoBusy || m.attempt))
+        reason = r.autoBlocked ? "autoBlocked" : geoBusy ? "geoBusy" : "commandBusy";
       else if (!m.pending && (a === "stop"
         ? now < m.stopUntil
         : now < Math.max(m.cooldown ?? 0, m.stopUntil ?? 0, m.stepStartUntil ?? 0)))
@@ -838,7 +851,7 @@ export function controller(ha, log = () => {}) {
       else if (!cmd || (!cycle && r.manualOnly.includes(a)))
         reason = r.reasons[a] ?? "noControl";
       else if (!cmd.cancel && !ready(cmd))
-        reason = cycle ? state(cycle) === "on" ? "commandBusy" : "cycleOffline" : "noInput";
+        reason = cycle ? relayIssue || "cycleOffline" : "noInput";
       if (reason) r.reasons.step = reason;
       else actions.step = { ...cmd, stepAction: a };
     }
@@ -851,28 +864,36 @@ export function controller(ha, log = () => {}) {
     // A stopped gate away from its limit can lose the relay sequence.
     // Re-evaluate this separate manual action on every reservation, including
     // after confirmation. Never infer a direction from the percentage.
-    if (gate && cycleAvailable() && !actions.close && !actions.open &&
+    if (uncertain && actions.step && !relayIssue &&
         r.closed === false && r.moving === false && !r.blocked &&
         !r.autoBlocked && !geoBusy && !m.attempt && !m.pending &&
         ["opened", "not_closed", "partial"].includes(r.state)) {
       actions.recover = { ...actions.step, stepAction: "pulse" };
       r.manualOnly.push("recover");
     }
-    function cycleAvailable() {
-      if (!c.cycle || c.cover || c.close || !actions.step) return false;
-      const signal = state(c.cycle);
-      return c.cycle.startsWith("switch.") ? signal === "off" :
-        !!signal && signal !== "unavailable";
+    if (gate && c.cycle) {
+      r.cyclic = true;
+      r.stepPhase = actions.step?.stepAction;
+    }
+    if (uncertain) {
+      r.needsSync = true;
+      if (!actions.recover) r.reasons.recover = r.reasons.step ||
+        (r.autoBlocked ? "autoBlocked" : geoBusy ? "geoBusy" : "commandBusy");
     }
     m.blockedClose = () => {
       const reason = r.reasons.close;
       if (!secured && !open && !r.moving && !actions.close &&
-          ["obstacle","missing","noControl","noInput","unsafePulse","cycleOffline"].includes(reason))
+          ["obstacle","missing","noControl","noInput","unsafePulse","cycleOffline","relayHeld"].includes(reason))
         warnClose(t(reason));
     };
     const status = {
       state: r.state,
       contact: state(e.contact) ?? "missing",
+      ...(c.cycle ? {
+        relay: relay ?? "missing", lamp: state(e.lamp) ?? "missing",
+        next: m.next ?? "unknown", available: Object.keys(actions),
+        recovery: actions.recover ? "ready" : r.reasons.recover,
+      } : {}),
       lock: r.lock,
       info: r.info,
       error: r.error,

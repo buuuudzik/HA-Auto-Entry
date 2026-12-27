@@ -159,6 +159,12 @@ export class Gate {
   }
   // A command is only a prediction. Wait for a fresh lamp edge before reporting motion.
   command(action, now) {
+    if (action === "pulse") {
+      // A raw pulse carries no evidence of direction, even at an estimated 0%.
+      this.expected = this.candidate = this.nextDirection = this.left = null;
+      this.percent = null;
+      return;
+    }
     if (action === "stop") {
       if (this.run) this.run.interrupted = true;
       this.expected = null;

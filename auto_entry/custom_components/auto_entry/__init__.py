@@ -25,8 +25,9 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.3.13",
+        "version": "0.3.14",
         "connected": result["connected"],
+        "appVersion": result.get("appVersion"),
         "statuses": [
             {
                 "actions": [
@@ -56,6 +57,9 @@ def card_view(result, user):
                         "blocked",
                         "autoBlocked",
                         "failed",
+                        "needsSync",
+                        "cyclic",
+                        "stepPhase",
                         "scheduledOpen",
                         "pauseUntil",
                         "autoAt",
@@ -88,7 +92,7 @@ class ActionBlocked(HomeAssistantError):
     """The device is not ready or the caller lacks access."""
 
 
-async def run_command(hass, entry_id, action, context, user=None, widget=False):
+async def run_command(hass, entry_id, action, context, user=None, widget=False, expected_step=None):
     """Dispatch both pulses with the caller's context and only after live checks."""
     session = hass.data[DOMAIN]
     async with session.get("http://localhost/view") as response:
@@ -117,6 +121,10 @@ async def run_command(hass, entry_id, action, context, user=None, widget=False):
                 pass
         raise ActionBlocked(row.get("reasons", {}).get(action, "blocked"))
     cmd = row["actions"][action]
+    if expected_step is not None and (
+        action != "step" or cmd.get("stepAction") != expected_step
+    ):
+        raise ActionBlocked("blocked")
     target = cmd["service_data"]["entity_id"]
 
     def permitted():
@@ -210,6 +218,7 @@ async def async_setup(hass, config):
         {
             vol.Required("type"): "auto_entry/command",
             vol.Required("entry"): str,
+            vol.Optional("expectedStep"): vol.In(["open", "stop", "close"]),
             vol.Required("action"): vol.In(["open", "stop", "close", "step", "recover"]),
         }
     )
@@ -223,6 +232,7 @@ async def async_setup(hass, config):
                 connection.context(msg),
                 connection.user,
                 widget=True,
+                expected_step=msg.get("expectedStep"),
             )
             connection.send_result(msg["id"], {})
         except Unauthorized:

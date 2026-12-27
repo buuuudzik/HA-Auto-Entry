@@ -307,3 +307,14 @@ test("pause is persisted per entrance independently of settings and expires afte
   assert.deepEqual(times(),[undefined,undefined]);
   r.stop();
 });
+
+test("an undirected relay pulse discards earlier direction and position predictions",()=>{
+  const gate=new Gate({...e,control:{cycle:"switch.relay"}});
+  gate.update(true,"off",0);
+  pulse(gate,1000,10);
+  assert.equal(gate.update(false,"on",14000).percent,0);
+  gate.command("pulse",14500);
+  assert.equal(gate.update(false,"off",15000).state,"moving");
+  assert.equal(gate.update(false,"off",18000).state,"not_closed");
+  assert.equal(gate.update(true,"off",19000).percent,100);
+});

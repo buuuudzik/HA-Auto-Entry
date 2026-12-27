@@ -217,7 +217,7 @@ export function createRuntime({ ha, file }) {
       if (
         config.entries.some(
           (e) =>
-            sources(e).includes(id) ||
+            sources(e).includes(id) || e.control?.cycle === id ||
             e.control?.blocks.some((k) => k.id === id) ||
             e.control?.geo.some(
               (g) =>
@@ -410,6 +410,7 @@ export function createRuntime({ ha, file }) {
         .sort(),
     }),
     widgetView: () => ({
+      appVersion: "0.3.14",
       connected,
       widgetsAdminOnly: config.widgetsAdminOnly,
       statuses: rows,
@@ -422,7 +423,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.3.13" &&
+          (await ha.call("auto_entry/status")).version === "0.3.14" &&
           subscriptions.size > 0
         );
       } catch {

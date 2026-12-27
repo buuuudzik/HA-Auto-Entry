@@ -23,6 +23,7 @@ function setup(opts = {}, door = false) {
   };
   const states = new Map();
   const set = (id, state) => states.set(id, { state });
+  if (opts.cycle) set(opts.cycle, opts.cycle.startsWith("switch.") ? "off" : "unknown");
   const request = (i, a, v) =>
     set(geo[i].id.replace("open_request", a + "_request"), String(v));
   for (const i of [0, 1])
@@ -124,9 +125,10 @@ test("door only locks with closed contact, notifies on open leaf", () => {
 });
 test("cycle never guesses after restart, accepts observed opening", () => {
   const { step, calls } = setup({ cover: null, cycle: "switch.pulse" });
-  const { step: pulse, ...directional } = step(0, { state: "not_closed" }).actions;
+  const { step: pulse, recover, ...directional } = step(0, { state: "not_closed" }).actions;
   assert.deepEqual(directional, {});
   assert.equal(pulse.stepAction, "pulse");
+  assert.equal(recover.stepAction, "pulse");
   step(1, { moving: true, state: "opening" });
   step(2);
   step(7);
@@ -1119,4 +1121,44 @@ test("manual recovery requires current signals, a stationary gate and clear path
   }
   set(motion.id,"on");
   assert.equal(step(4).actions.recover,undefined);
+});
+
+test("Step/Stop restores control after startup away from the closed limit", () => {
+  const {step,ctrl,calls,set} = setup({cover:null, cycle:"switch.relay",duration:600});
+  const idle={state:"not_closed"};
+  const first=step(0,idle);
+  assert.equal(first.needsSync,true);
+  assert.equal(first.autoAt,null);
+  assert.equal(step(601,idle).failed,false);
+  assert.deepEqual(calls,[]);
+  const pulse=ctrl.reserve("drive","recover","manual");
+  assert.equal(pulse.service,"turn_on");
+  assert.equal(pulse.service_data.entity_id,"switch.relay");
+  assert.equal(pulse.stepAction,"pulse");
+  set("switch.relay","on");
+  assert.equal(step(602.6,idle).reasons.close,"relayHeld");
+  set("switch.relay","off");
+  const moving=step(603,{moving:true,state:"moving"});
+  assert.ok(moving.actions.stop);
+  assert.equal(moving.stepPhase,"stop");
+  assert.equal(moving.actions.recover,undefined);
+  assert.equal(step(610,closed).stepPhase,"open");
+  assert.equal(ctrl.reserve("drive","open","manual").service,"turn_on");
+  assert.equal(step(611,opening).actions.stop.service,"turn_on");
+  const opened=step(635);
+  assert.equal(opened.stepPhase,"close");
+  assert.equal(opened.autoAt,1235000);
+  step(1235);
+  assert.deepEqual(calls,["turn_on"]);
+});
+test("no relay release means no step, recovery, direction or timer",()=>{
+  const {step,set,states} = setup({cover:null,cycle:"switch.relay"});
+  for(const signal of [null,"unknown","unavailable","on"]) {
+    if(signal) set("switch.relay",signal);
+    else states.delete("switch.relay");
+    const row=step(5,{state:"not_closed"});
+    assert.equal(row.autoAt,null);
+    assert.deepEqual(row.actions,{});
+    assert.equal(row.reasons.close,signal==="on"?"relayHeld":"cycleOffline");
+  }
 });

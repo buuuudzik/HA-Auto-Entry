@@ -317,6 +317,7 @@ export function commandProblem(err) {
       "noInput",
       "unsafePulse",
       "cycleOffline",
+      "relayHeld",
       "noControl",
       "commandBusy",
     ].includes(err?.code)
@@ -356,6 +357,7 @@ export async function execute(hass, btn) {
     type: "auto_entry/command",
     entry: btn.dataset.entry,
     action: btn.dataset.action,
+    ...(btn.dataset.phase ? {expectedStep:btn.dataset.phase} : {}),
   });
 }
 function pauseControl(r, t, editable) {
@@ -372,8 +374,18 @@ function pauseControl(r, t, editable) {
 function controls(r, t) {
   if (r.duration == null) return "";
   const gate = r.type === "gate";
-  const recovery = gate && !r.pauseUntil && (Array.isArray(r.actions)
-    ? r.actions.includes("recover") : !!r.actions?.recover);
+  const available = a => Array.isArray(r.actions) ? r.actions.includes(a) : !!r.actions?.[a];
+  const recovery = gate && !r.pauseUntil && available("recover");
+  const sync = gate && (r.needsSync || recovery);
+  const cyclic = gate && (sync || r.cyclic);
+  const phase = r.stepPhase;
+  const pulse = recovery ? "recover" : "step";
+  const canPulse = !r.pauseUntil && (recovery ||
+    (!sync && available("step") && ["open","close","stop"].includes(phase)));
+  const calibrated = r.closed === true && r.moving === false && r.state === "closed";
+  const guide = r.guided && (r.moving ? "guideMotion" : calibrated ? "guideDone" :
+    r.closed == null || r.state === "unknown" ? "noInput" :
+    !canPulse ? "waiting" : "guideIdle");
   // Colour is a suggestion, independent of which commands the server offers.
   const suggested = gate
     ? r.moving || ["opening", "closing", "moving"].includes(r.state)
@@ -424,13 +436,17 @@ function controls(r, t) {
   ${reason ? `<div class="note">${icon(paused ? "pause" : "restart")}${reason}</div>` : ""}
   ${info && !r.pauseUntil && !(reason && ["autoBlocked", "obstacle"].some((k) => info === t(k))) && info !== t(r.state) && info !== t("autoOff") && info !== t("scheduled") ? `<div class="note">${icon("info")}${esc(info)}</div>` : ""}
   ${r.blockers?.length ? `<small>${esc(r.blockers.join(", "))}</small>` : ""}
-  ${recovery ? `<div class="note">${icon("alert")}${t("uncertain")}</div>
-  <div class="actions"><button type="button" data-entry="${esc(r.id)}" data-action="recover" data-confirm="${esc(r.name)} · ${esc(t("confirmPulse"))}">${t("recover")}</button></div>` : ""}
+  ${sync ? `<div class="note">${icon("alert")}${t("syncGate")}</div>` : ""}
+  ${guide ? `<div class="note" role="status">${icon("info")}${t(guide)}</div>` : ""}
+  ${cyclic ? `<div class="actions">
+    ${guide && calibrated ? "" : `<button type="button" data-entry="${esc(r.id)}" data-action="${pulse}" ${phase === "stop" ? "" : `data-confirm="${esc(r.name)} · ${esc(t("confirmPulse"))}"`} ${!recovery && phase ? `data-phase="${esc(phase)}"` : ""} ${!canPulse ? "disabled" : sync ? "data-preferred" : ""}>${t("rawStep")}</button>`}
+    ${sync || guide ? `<button type="button" data-guide="${esc(r.id)}">${t(guide ? calibrated ? "done" : "cancel" : "calibrate")}</button>` : ""}
+  </div>` : ""}
   <div class="actions">${(gate ? ["open", "stop", "close"] : ["close", "open"])
     .map((a) => {
       const k = gate ? a : a === "open" ? "unlock" : "bolt";
-      const preferred = !recovery && a === suggested;
-      return `<button type="button" data-entry="${esc(r.id)}" data-action="${a}" ${!r.id || r.pauseUntil ? "disabled" : preferred ? "data-preferred" : ""}>${r.type === "door" && !r.closed ? "" : icon(k === "bolt" ? "lock" : k)}${t(k)}</button>`;
+      const preferred = !sync && a === suggested && available(a);
+      return `<button type="button" data-entry="${esc(r.id)}" data-action="${a}" ${!r.id || r.pauseUntil || (sync && !available(a)) ? "disabled" : preferred ? "data-preferred" : ""}>${r.type === "door" && !r.closed ? "" : icon(k === "bolt" ? "lock" : k)}${t(k)}</button>`;
     })
     .join("")}</div>`;
 }
@@ -476,10 +492,17 @@ class AutoEntry extends HTMLElement {
   constructor() {
     super();
     this.feedback = new Map();
+    this.guides = new Set();
     this.attachShadow({ mode: "open" });
     this.shadowRoot.addEventListener("click", async (event) => {
       const btn = event.target.closest("button");
       if (!btn || btn.disabled) return;
+      if (btn.dataset.guide) {
+        const id = btn.dataset.guide;
+        if (!this.guides.delete(id)) this.guides.add(id);
+        this.render();
+        return;
+      }
       if (btn.dataset.pause) {
         const entry = btn.dataset.entry;
         btn.disabled = true;
@@ -495,7 +518,8 @@ class AutoEntry extends HTMLElement {
       } else if (btn.dataset.action) {
         const { entry, action } = btn.dataset;
         const row = this.view?.statuses.find((r) => r.id === entry);
-        if (!row || (action === "recover" && !confirm(btn.dataset.confirm))) return;
+        if (!row || (btn.dataset.confirm && !confirm(btn.dataset.confirm))) return;
+        if (this.feedback.get(entry)?.pending && action !== "stop" && btn.dataset.phase !== "stop") return;
         const gate = row.type === "gate";
         const cmd = {
           action,
@@ -691,6 +715,7 @@ class AutoEntry extends HTMLElement {
     if (this.h?.user?.id !== value.user?.id) {
       this.editor?.close();
       this.feedback.clear();
+      this.guides.clear();
       this.view = null;
       this.render();
     }
@@ -782,10 +807,10 @@ class AutoEntry extends HTMLElement {
                     ? timestamp
                     : r.autoAt;
                 const feedback = this.feedback.get(r.id);
-                return card({ ...r, autoAt, feedback }, t, admin, admin, true);
+                return card({ ...r, guided:this.guides.has(r.id), autoAt, feedback }, t, admin, admin, true);
               })
               .join("")
-      }${c.show_version === true ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.13 · ${t("integrationVersion")} ${esc(v?.version || "—")}</small>` : ""}</ha-card>`,
+      }${c.show_version === true || rows.some(r => r.needsSync) ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.14 · ${t("integrationVersion")} ${esc(v?.version || "—")} · AutoEntry ${esc(v?.appVersion || "—")}</small>` : ""}</ha-card>`,
     );
   }
   getCardSize() {

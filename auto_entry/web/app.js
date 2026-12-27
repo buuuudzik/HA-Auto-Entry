@@ -116,6 +116,7 @@ function render() {
   previous = "";
   list();
 }
+const guides = new Set();
 function list() {
   const key =
     JSON.stringify(data.statuses) +
@@ -129,10 +130,17 @@ function list() {
       (empty ? demo() : data.statuses)
         .map(
           (r, i) =>
-            `<article>${card(r, t, false, !empty && data.connected)}${empty ? "" : `<footer><small>${t(r.type)}</small><button data-index="${i}">${icon("edit")}${t("edit")}</button></footer>`}</article>`,
+            `<article>${card({...r,guided:guides.has(r.id)}, t, false, !empty && data.connected)}${empty ? "" : `<footer><small>${t(r.type)}</small><button data-index="${i}">${icon("edit")}${t("edit")}</button></footer>`}</article>`,
         )
         .join(""),
   );
+  for (const btn of document.querySelectorAll("[data-guide]"))
+    btn.onclick = () => {
+      const id = btn.dataset.guide;
+      if (!guides.delete(id)) guides.add(id);
+      previous = "";
+      list();
+    };
   for (const btn of document.querySelectorAll("[data-pause]"))
     btn.onclick = async () => {
       btn.disabled = true;
@@ -147,7 +155,7 @@ function list() {
   for (const btn of document.querySelectorAll("[data-action]"))
     btn.onclick = async () => {
       try {
-        if (btn.dataset.action === "recover" && !confirm(btn.dataset.confirm)) return;
+        if (btn.dataset.confirm && !confirm(btn.dataset.confirm)) return;
         await execute(
           window.parent.document.querySelector("home-assistant").hass,
           btn,

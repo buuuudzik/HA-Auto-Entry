@@ -223,3 +223,48 @@ test("recovery requires server permission and a confirmation on both surfaces",(
   }
   assert.doesNotMatch(render({...gate,actions:["step"]}),/data-action="recover"/);
 });
+
+test("guided contact calibration uses live feedback and never offers stale STOP",()=>{
+  const gate={id:"drive",type:"gate",cyclic:true,closed:false,moving:false,
+    needsSync:true,state:"not_closed",stepPhase:"pulse",actions:["step","recover"]};
+  const idle=render(gate);
+  assert.match(idle,/Kalibruj pozycję/);
+  assert.match(idle,/data-action="recover" data-confirm=.*Impuls Step\/Stop/);
+  assert.doesNotMatch(idle,/data-action="close" data-preferred/);
+  assert.match(render({...gate,guided:true}),/Obserwuj bramę/);
+  const moving=render({...gate,needsSync:false,guided:true,state:"moving",moving:true,
+    actions:["step","stop"],stepPhase:"stop"});
+  assert.match(moving,/Wykryto ruch/);
+  assert.match(moving,/data-phase="stop"/);
+  assert.doesNotMatch(moving,/data-confirm=/);
+  const done=render({...gate,needsSync:false,guided:true,state:"closed",closed:true,
+    actions:["step","open"],stepPhase:"open"});
+  assert.match(done,/Kontaktron potwierdził zamknięcie/);
+  assert.doesNotMatch(done,/Impuls Step\/Stop/);
+});
+
+test("calibration starts without actuation, requires confirmation, preserves STOP phase",async t=>{
+  const widget=new (elements.values().next().value)();
+  widget.render=()=>{};
+  const calls=[];
+  widget.h={callWS:async msg=>calls.push(msg)};
+  widget.view={statuses:[{id:"gate",type:"gate"}]};
+  const click=async dataset=>{
+    widget.shadowRoot.closest=()=>({dataset});
+    widget.shadowRoot.dispatchEvent(new Event("click"));
+    await new Promise(resolve=>setImmediate(resolve));
+  };
+  t.after(()=>{delete globalThis.confirm;});
+  await click({guide:"gate"});
+  assert.ok(widget.guides.has("gate"));
+  globalThis.confirm=()=>false;
+  await click({entry:"gate",action:"recover",confirm:"confirm"});
+  assert.equal(calls.length,0);
+  globalThis.confirm=()=>true;
+  await click({entry:"gate",action:"recover",confirm:"confirm"});
+  await click({entry:"gate",action:"step",phase:"stop"});
+  assert.deepEqual(calls,[
+    {type:"auto_entry/command",entry:"gate",action:"recover"},
+    {type:"auto_entry/command",entry:"gate",action:"step",expectedStep:"stop"},
+  ]);
+});

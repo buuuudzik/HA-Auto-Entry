@@ -1,7 +1,6 @@
 """Run from auto_entry with Home Assistant Core installed."""
 
 import asyncio
-from datetime import datetime, timezone
 from types import SimpleNamespace
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
@@ -151,7 +150,7 @@ async def run(home):
         hass.services.async_register("cover", "open_cover", fake_cover)
         cmd, _ = hass.data["websocket_api"]["auto_entry/command"]
 
-        async def manual(name, target="drive", action="open"):
+        async def manual(name, target="drive", action="open", phase=None):
             nonlocal result
             result = asyncio.get_running_loop().create_future()
             connection.context = lambda _: core.Context(user_id=users[name].id)
@@ -164,6 +163,7 @@ async def run(home):
                     "id": 3,
                     "type": "auto_entry/command",
                     "action": action,
+                    **({"expectedStep":phase} if phase else {}),
                     "entry": target,
                 },
             )
@@ -237,6 +237,7 @@ async def run(home):
                 context=core.Context(user_id=users["user"].id),
             )
 
+        assert await manual("user", action="step", phase="stop") == "blocked"
         await select("open")
         assert hass.states.get(gate_command).state == "open_received"
         cycle_command = (users["user"].id, "button.cycle")
@@ -261,11 +262,19 @@ async def run(home):
         assert hass.states.get(position).state == "unavailable"
         auto_switch = "switch.auto_entry_drive_autoclose_disabled"
         await change(auto_switch, "turn_off")
-        await wait_for(lambda: hass.states.get(auto_at).state != "unknown")
-        due = datetime.fromisoformat(hass.states.get(auto_at).state)
-        assert 80 < (due - datetime.now(timezone.utc)).total_seconds() <= 85
+        await wait_for(lambda: hass.states.get(auto_switch).state == "off")
+        assert hass.states.get(auto_at).state == "unknown"
         await change(auto_switch, "turn_on")
         await wait_for(lambda: hass.states.get(auto_at).state == "unknown")
+        await asyncio.sleep(1.9)  # previous reversal and status poll
+        result = asyncio.get_running_loop().create_future()
+        connection.user = users["user"]
+        handler(hass, connection, {"id": 4, "type": "auto_entry/status"})
+        view = await asyncio.wait_for(result, 3)
+        assert view["version"] == view["appVersion"] == "0.3.14"
+        drive = next(r for r in view["statuses"] if r["id"] == "drive")
+        assert drive["cyclic"] and drive["needsSync"] and "recover" in drive["actions"]
+        assert drive["stepPhase"] == "pulse"
         await select("step")
         assert hass.states.get(gate_command).state == "step_received"
         assert commands.count(cycle_command) == 4
@@ -275,7 +284,7 @@ async def run(home):
         assert await manual("restricted", action="recover") == "unauthorized"
         assert await manual("user", action="recover") == {}
         assert commands.count(cycle_command) == 5
-        assert await manual("admin", action="recover") == "blocked"
+        assert await manual("admin", action="recover") == "commandBusy"
         assert commands.count(cycle_command) == 5
         assert await hass.config_entries.async_reload(entry.entry_id)
         await wait_for(
