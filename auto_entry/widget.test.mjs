@@ -316,48 +316,59 @@ test("cyclic control stays in settings and only appears on a gate card for recov
   }
 });
 
-test("snapshots are requested once per click, never on refresh, and dropped on revocation",async t=>{
+test("camera mode is local, scoped by user and entrance, and defaults to live",t=>{
+  const storage=new Map();
+  globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)};
+  t.after(()=>delete globalThis.localStorage);
+  const Widget=elements.get("auto-entry-zone");
+  const create=id=>{const w=new Widget();w.h={user:{id}};return w};
+  const w=create("user");
+  assert.equal(w.cameraMode("drive"),"live");
+  w.setCameraMode("drive","slow");
+  assert.equal(create("user").cameraMode("drive"),"slow");
+  assert.equal(create("other").cameraMode("drive"),"live");
+  assert.equal(w.cameraMode("door"),"live");
+  storage.clear();
+  assert.equal(create("user").cameraMode("drive"),"live");
+});
+test("camera preview is idle before opening and closes when access is revoked",t=>{
   globalThis.window={matchMedia:()=>({matches:true})};
   t.after(()=>delete globalThis.window);
   const Widget=elements.get("auto-entry-zone");
   const w=new Widget();
   w.localName="auto-entry-zone";
   w.content={querySelectorAll:()=>[]};
-  const calls=[];
   const row={id:"drive",type:"gate",cameras:["camera.one","camera.two"]};
   w.view={connected:true,statuses:[row]};
-  w.h={states:{},fetchWithAuth:async (path,opts)=>{
-    calls.push(path);
-    assert.equal(opts.cache,"no-store");
-    return new Response(new Blob(["mock"],{type:"image/jpeg"}));
-  }};
+  w.h={states:{}};
   w.setConfig({entry:"drive"});
   assert.match(w.content.innerHTML,/data-camera="drive"/);
-  assert.doesNotMatch(w.content.innerHTML,/<img/);
-  await w.requestShot("drive","camera.other");
-  assert.deepEqual(calls,[]);
-  await w.requestShot("drive");
+  assert.doesNotMatch(w.content.innerHTML,/<img|<ha-camera-stream/);
+  let removed=false;
+  w.preview={entry:"drive",cameras:[...row.cameras],observer:{disconnect(){}},
+    element:{remove(){removed=true}},feeds:[]};
+  row.cameras.pop();
   w.render();
-  w.render();
-  assert.match(w.content.innerHTML,/<img src="blob:/);
-  assert.deepEqual(calls,["/api/camera_proxy/camera.one"]);
-  await w.requestShot("drive","camera.two");
-  assert.equal(calls.length,2);
-  row.cameras=[];
-  w.render();
-  assert.equal(w.shots.size,0);
-  assert.doesNotMatch(w.content.innerHTML,/data-camera=|<img/);
+  assert.equal(removed,true);
+  assert.equal(w.preview,null);
 });
-test("a late camera response cannot reopen a hidden snapshot",async()=>{
+test("a slow camera has one request at most, aborted on close",async()=>{
   const Widget=elements.get("auto-entry-zone");
   const w=new Widget();
-  w.render=()=>{};
-  w.view={connected:true,statuses:[{id:"front",cameras:["camera.front"]}]};
-  let finish;
-  w.h={fetchWithAuth:()=>new Promise(resolve=>{finish=resolve})};
-  const pending=w.requestShot("front");
-  w.dropShot("front");
+  let requests=0,finish,signal;
+  w.h={fetchWithAuth:async(path,opts)=>{
+    assert.equal(path,"/api/camera_proxy/camera.one");
+    requests++;signal=opts.signal;
+    return new Promise(resolve=>{finish=resolve});
+  }};
+  const feed={id:"camera.one"};
+  const preview=w.preview={feeds:[feed],element:{remove(){}},observer:{disconnect(){}}};
+  const pending=w.updateStill(preview,feed,translate("pl"));
+  await w.updateStill(preview,feed,translate("pl"));
+  assert.equal(requests,1);
+  w.closePreview();
+  assert.ok(signal.aborted);
   finish(new Response(new Blob(["mock"],{type:"image/jpeg"})));
   await pending;
-  assert.equal(w.shots.size,0);
+  assert.equal(feed.url,undefined);
 });

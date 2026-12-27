@@ -54,11 +54,16 @@ export const cardCss = `
 .ae .motion{background:#dcf2ff;color:#115e90}
 .ae .tag svg,.ae .clock svg,.ae .metric svg,.ae .note svg{width:16px;height:16px;flex:none}
 .ae .stage{position:relative}
-.ae .snapshot{display:grid;gap:7px;min-width:0}
-.ae .snapshot img{display:block;width:100%;max-height:42vh;object-fit:contain;border-radius:12px;background:#17242d}
-.ae .snapshot select{font:inherit;width:100%;min-width:0;padding:9px;color:var(--ink);background:var(--tint);border:0;border-radius:10px}
-.ae .snapshot small{font-weight:600;color:var(--muted)}
-.options [data-pulse-settings]:not([hidden]){padding-bottom:10px}
+.camera-frame{position:relative;display:block;min-width:0}
+.camera-overlay{opacity:.94;position:absolute;z-index:2;overflow:hidden;border-radius:14px;background:rgba(7,22,30,.86);color:white;display:grid;gap:2px;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);font:600 12px/1.3 system-ui}
+.camera-pane{position:relative;overflow:hidden;min-width:0;display:grid;place-items:center;background:#09151b80}
+.camera-pane img,.camera-pane ha-camera-stream{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.camera-pane small{position:absolute;left:6px;bottom:5px;max-width:calc(100% - 12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:3px 6px;border-radius:6px;background:#06151bd9;color:white;font-size:11px}
+.camera-tools{position:absolute;top:5px;left:5px;right:5px;display:flex;align-items:center;gap:4px;pointer-events:none}
+.camera-tools button{border:0;cursor:pointer;background:#071e28dc;color:white;border-radius:10px;display:grid;place-items:center;height:32px;min-width:32px;padding:0 7px;font:inherit;pointer-events:auto}
+.camera-tools button[aria-pressed=true]{background:#007769;box-shadow:inset 0 0 0 1px #87efdc}
+.camera-tools button:last-child{margin-left:auto;font-size:20px}
+.options .camera-mode select{max-width:45%;background:var(--tint);color:var(--ink);border:0;border-radius:8px;padding:8px}
 .ae .percent{position:absolute;top:8px;right:8px;padding:3px 8px;border-radius:10px;background:#ffffffd9;color:#193544;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 .ae .scene{display:block;width:100%;border-radius:14px;max-height:164px;background:#e1f3f5}
 .ae .metric{justify-content:space-between;font-size:13px;font-weight:550;color:var(--muted);gap:5px}
@@ -493,17 +498,8 @@ export function cameraChoices(ids, selected, t, states = {}) {
   ).join("")}</details>`;
 }
 
-function snapshotView(r, t) {
-  const shot = r.shot;
-  const choose = r.cameras.length > 1
-    ? `<select data-camera-select="${esc(r.id)}" aria-label="${t("cameras")}">${r.cameras.map(id =>
-      `<option value="${esc(id)}" ${shot.id === id ? "selected" : ""}>${esc(r.cameraNames[id])}</option>`).join("")}</select>`
-    : `<strong>${esc(r.cameraNames[shot.id])}</strong>`;
-  return `<div class="snapshot">${choose}
-    ${shot.url ? `<img src="${esc(shot.url)}" alt="${esc(r.cameraNames[shot.id])}"><small>${t("snapshot")} · ${esc(shot.time)}</small>` :
-      `<div role="status">${shot.error ? t(shot.error) : "…"}</div>`}
-    <div class="actions"><button type="button" data-refresh-shot="${esc(r.id)}" ${shot.loading ? "disabled" : ""}>${icon("restart")}${t("refreshShot")}</button>
-    <button type="button" data-hide-shot="${esc(r.id)}">${t("hideShot")}</button></div></div>`;
+export function cameraModeKey(user, entry) {
+  return "auto_entry.cameraMode." + JSON.stringify([user, entry]);
 }
 
 export function card(r, t, admin = false, editable = admin, compact = false) {
@@ -538,9 +534,9 @@ export function card(r, t, admin = false, editable = admin, compact = false) {
   const progress = gate && r.percent != null
     ? ` data-gate="${esc(r.id || r.type)}" data-position="${Number(r.percent)}" data-direction="${esc(r.state)}"${r.visualTarget != null ? ` data-target="${Number(r.visualTarget)}"` : ""}` : "";
   return `<div class="ae"${warning ? ` data-door-alert="${warning}"` : ""}${progress}><div class="headline">${icon(r.type)}<strong>${esc(r.name)}</strong>
- ${compact && r.cameras?.length && !r.shot ? `<button class="gear" type="button" data-camera="${esc(r.id)}" title="${t("cameras")}" aria-label="${t("cameras")}">${icon("camera")}</button>` : ""}
+ ${compact && r.cameras?.length ? `<button class="gear" type="button" data-camera="${esc(r.id)}" title="${t("cameras")}" aria-label="${t("cameras")}">${icon("camera")}</button>` : ""}
  ${admin ? `<button class="gear" title="${t("settings")}" aria-label="${t("settings")}" data-settings="${esc(r.id)}">${icon("gear")}</button>` : ""}</div>
- ${compact && r.shot ? snapshotView(r,t) : compact ? `<div class="stage">${entrance(r, t)}${gate && r.percent != null && r.percent > 0 && r.percent < 100 ? `<span class="percent" data-percent>${Number(r.percent)}%</span>` : ""}</div>` : entrance(r, t)}
+ ${compact ? `<div class="stage" data-stage="${esc(r.id)}">${entrance(r, t)}${gate && r.percent != null && r.percent > 0 && r.percent < 100 ? `<span class="percent" data-percent>${Number(r.percent)}%</span>` : ""}</div>` : entrance(r, t)}
  ${warning ? `<div class="door-warning" role="status">${icon(warning === "open" ? "door" : "unlock")}<span>${t(warningText)}</span></div>` :
  compact ? "" : `<div class="metric"><span class="tag ${tone}">${icon(mark)}${t(gate || working || r.lock === "jammed" ? r.state : r.closed == null ? "unknown" : r.closed ? "closed" : "opened")}</span>
  ${gate ? `<b>${t("percent")} · <span data-percent>${r.percent == null ? "—" : r.percent + "%"}</span></b>` : `<b>${hideLock ? "" : icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>`}
@@ -554,24 +550,28 @@ class AutoEntry extends HTMLElement {
     super();
     this.feedback = new Map();
     this.guides = new Set();
-    this.shots = new Map();
+    this.cameraModes = new Map();
     this.attachShadow({ mode: "open" });
-    this.shadowRoot.addEventListener("change", event => {
-      const entry = event.target.dataset?.cameraSelect;
-      if (entry) this.requestShot(entry, event.target.value);
+    this.onVisibility = () => { if (document.hidden) this.closePreview(); };
+    this.shadowRoot.addEventListener("keydown", event => {
+      if (event.key === "Escape" && this.preview) this.closePreview();
     });
     this.shadowRoot.addEventListener("click", async (event) => {
       const btn = event.target.closest("button");
       if (!btn || btn.disabled) return;
-      const {camera, refreshShot, hideShot} = btn.dataset;
-      if (hideShot) {
-        this.dropShot(hideShot);
-        this.render();
+      if (btn.dataset.camera) {
+        if (this.preview?.entry === btn.dataset.camera) this.closePreview();
+        else this.openPreview(btn.dataset.camera);
         return;
       }
-      if (camera || refreshShot) {
-        const entry = camera || refreshShot;
-        await this.requestShot(entry, this.shots.get(entry)?.id);
+      if (btn.dataset.hideShot) return this.closePreview();
+      if (btn.dataset.mode && this.preview) {
+        this.setCameraMode(this.preview.entry, btn.dataset.mode);
+        return;
+      }
+      if (btn.dataset.nextCamera && this.preview) {
+        const {entry, page, cameras} = this.preview;
+        this.openPreview(entry, (page + 1) % Math.ceil(cameras.length / 2));
         return;
       }
       if (btn.dataset.guide) {
@@ -619,48 +619,153 @@ class AutoEntry extends HTMLElement {
       }
     });
   }
-  dropShot(entry) {
-    const shot = this.shots.get(entry);
-    this.shots.delete(entry);
-    shot?.controller.abort();
-    if (shot?.url) URL.revokeObjectURL(shot.url);
-  }
-  clearShots() {
-    for (const id of this.shots.keys()) this.dropShot(id);
-  }
-  async requestShot(entry, camera) {
-    const row = this.view?.statuses?.find(r => r.id === entry);
-    const id = camera ?? row?.cameras?.[0];
-    if (!this.view?.connected || !row?.cameras?.includes(id) ||
-        !/^camera\.[a-z0-9_]+$/.test(id)) return;
-    this.dropShot(entry);
-    const shot = {id, loading:true, controller:new AbortController()};
-    this.shots.set(entry, shot);
-    this.render();
-    const timeout = setTimeout(() => shot.controller.abort(), 15000);
+  cameraMode(entry) {
+    const key = cameraModeKey(this.h?.user?.id, entry);
     try {
-      // Only a user action reaches this still-image endpoint. Use the
-      // current HA session, never an entity token or the Supervisor.
-      const res = await this.h.fetchWithAuth("/api/camera_proxy/" + id, {
-        cache:"no-store", signal:shot.controller.signal,
-      });
-      if (!res.ok) {
-        shot.error = [401,403].includes(res.status) ? "denied" : "shotError";
-        return;
+      return (this.cameraModes.get(key) ?? localStorage.getItem(key)) === "slow" ? "slow" : "live";
+    } catch { return this.cameraModes.get(key) || "live"; }
+  }
+  setCameraMode(entry, mode) {
+    const key = cameraModeKey(this.h?.user?.id, entry);
+    try {
+      localStorage.setItem(key, mode);
+      this.cameraModes.delete(key);
+    } catch { this.cameraModes.set(key, mode); }
+    if (this.preview?.entry === entry && this.preview.mode !== mode)
+      this.openPreview(entry, this.preview.page);
+  }
+  closePreview() {
+    const preview = this.preview;
+    if (!preview) return;
+    this.preview = null;
+    clearInterval(preview.timer);
+    preview.observer.disconnect();
+    preview.element.remove();
+    for (const feed of preview.feeds) {
+      feed.controller?.abort();
+      if (feed.url) URL.revokeObjectURL(feed.url);
+    }
+  }
+  // The card HTML is repainted when the motor changes state. Keep players
+  // mounted outside that subtree so a status update never restarts video.
+  positionPreview() {
+    const p = this.preview;
+    if (!p) return;
+    const stage = [...this.content.querySelectorAll("[data-stage]")].find(el => el.dataset.stage === p.entry);
+    if (!stage) return this.closePreview();
+    if (p.stage !== stage) {
+      if (p.stage) p.observer.unobserve(p.stage);
+      p.stage = stage;
+      p.observer.observe(stage);
+    }
+    const box = stage.getBoundingClientRect(), frame = this.frame.getBoundingClientRect();
+    Object.assign(p.element.style, {
+      left: (box.left-frame.left)+"px", top: (box.top-frame.top)+"px",
+      width: box.width+"px", height: box.height+"px",
+    });
+  }
+  openPreview(entry, page = 0) {
+    this.closePreview();
+    const row = this.view?.statuses?.find(r => r.id === entry);
+    if (!this.view?.connected || !row?.cameras?.length || document.hidden) return;
+    const cameras = [...row.cameras];
+    const ids = cameras.slice(page*2, page*2+2);
+    if (!ids.length || ids.some(id => !/^camera\.[a-z0-9_]+$/.test(id))) return;
+    const t = translate(this.h.locale?.language || this.h.language);
+    const mode = this.cameraMode(entry);
+    const element = document.createElement("div");
+    element.className = "camera-overlay";
+    element.setAttribute("role","dialog");
+    element.setAttribute("aria-label",t("cameras")+" · "+row.name);
+    const feeds = ids.map(id => {
+      const pane = document.createElement("div");
+      pane.className = "camera-pane";
+      const name = this.h.states[id]?.attributes?.friendly_name || id;
+      pane.innerHTML = `<span role="status">…</span><small>${esc(name)}</small>`;
+      element.append(pane);
+      return {id, name, pane, status:pane.firstElementChild, label:pane.lastElementChild};
+    });
+    element.insertAdjacentHTML("beforeend", `<div class="camera-tools">
+      <button data-mode="live" aria-pressed="${mode==="live"}">${t("liveCamera")}</button>
+      <button data-mode="slow" aria-pressed="${mode==="slow"}">${t("slowCamera")}</button>
+      ${cameras.length>2 ? `<button data-next-camera="1" aria-label="${t("nextCamera")}">${page+1}/${Math.ceil(cameras.length/2)} ›</button>` : ""}
+      <button data-hide-shot="1" aria-label="${t("hideShot")}">×</button></div>`);
+    const observer = new ResizeObserver(() => this.positionPreview());
+    const p = this.preview = {entry, page, mode, cameras, feeds, element, observer};
+    this.frame.append(element);
+    observer.observe(this.frame);
+    this.positionPreview();
+    if (this.preview !== p) return;
+    element.querySelector("[data-hide-shot]").focus({preventScroll:true});
+    if (mode === "live") this.startLive(p,t);
+    else {
+      const refresh = () => {
+        if (this.preview === p && !document.hidden)
+          for (const feed of feeds) this.updateStill(p,feed,t);
+      };
+      refresh();
+      p.timer = setInterval(refresh,5000);
+    }
+  }
+  async startLive(p,t) {
+    let timeout;
+    try {
+      if (!customElements.get("ha-camera-stream")) {
+        // Load HA's lazy camera module without mounting a second player.
+        const helpers = await window.loadCardHelpers();
+        if (this.preview !== p) return;
+        helpers.createCardElement({type:"picture-entity",entity:p.feeds[0].id,camera_view:"live"});
+        await Promise.race([customElements.whenDefined("ha-camera-stream"),
+          new Promise((_,reject)=>{timeout=setTimeout(reject,8000);})]);
       }
-      const blob = await res.blob();
-      if (this.shots.get(entry) !== shot) return;
-      if (!blob.size || !/^image\/(jpeg|png|webp|gif|avif)$/i.test(blob.type)) throw Error();
-      shot.url = URL.createObjectURL(blob);
-      shot.time = new Date().toLocaleTimeString();
+      if (this.preview !== p) return;
+      for (const feed of p.feeds) {
+        const state = this.h.states[feed.id];
+        if (!state || state.state === "unavailable") {
+          feed.status.textContent = t("liveError");
+          continue;
+        }
+        const player = feed.player = document.createElement("ha-camera-stream");
+        Object.assign(player,{hass:this.h,stateObj:state,muted:true,controls:false,fitMode:"contain"});
+        feed.status.textContent = "";
+        feed.pane.prepend(player);
+      }
     } catch {
-      shot.error = "shotError";
+      for (const feed of p.feeds) feed.status.textContent = t("liveError");
+    } finally { clearTimeout(timeout); }
+  }
+  async updateStill(p,feed,t) {
+    if (feed.controller || this.preview !== p) return;
+    const controller = feed.controller = new AbortController();
+    const timeout = setTimeout(()=>controller.abort(),15000);
+    try {
+      const response = await this.h.fetchWithAuth("/api/camera_proxy/"+feed.id,
+        {cache:"no-store",signal:controller.signal});
+      if (!response.ok) throw Error();
+      const blob = await response.blob();
+      if (this.preview !== p) return;
+      if (!blob.size || !/^image\/(jpeg|png|webp|avif)$/i.test(blob.type)) throw Error();
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.src = url;
+      img.alt = feed.name;
+      try { await img.decode(); } catch { URL.revokeObjectURL(url); throw Error(); }
+      if (this.preview !== p) { URL.revokeObjectURL(url); return; }
+      feed.img?.remove();
+      if (feed.url) URL.revokeObjectURL(feed.url);
+      feed.url = url;
+      feed.img = img;
+      feed.pane.prepend(img);
+      feed.label.textContent = new Date().toLocaleTimeString()+" · "+feed.name;
+      feed.status.textContent = "";
+    } catch {
+      if (this.preview !== p) return;
+      feed.img?.remove();
+      feed.label.textContent = feed.name;
+      feed.status.textContent = t("shotError");
     } finally {
       clearTimeout(timeout);
-      if (this.shots.get(entry) === shot) {
-        shot.loading = false;
-        this.render();
-      }
+      feed.controller = null;
     }
   }
   async openSettings(entry) {
@@ -722,6 +827,9 @@ class AutoEntry extends HTMLElement {
       ${toggle("enabled", t("control"), !prefs.disabled, "power")}
       <div data-pulse-settings hidden></div>
       ${cameraChoices(Object.keys(this.h.states ?? {}), prefs.cameras ?? [], t, this.h.states)}
+      <label class="setting camera-mode">${icon("camera")}<span class="source">${t("localCamera")}</span>
+        <select name="cameraMode"><option value="live">${t("liveCamera")}</option><option value="slow">${t("slowCamera")}</option></select>
+      </label>
       ${toggle("carControl", t("carControl"), prefs.carControl !== false, "car")}
       <small>${t("carHint")}</small>
       ${toggle("timer", t("autoClose"), !prefs.autocloseDisabled, "clock")}
@@ -742,8 +850,15 @@ class AutoEntry extends HTMLElement {
     form.insertAdjacentHTML("beforeend", `<footer><div role="alert"></div>
       <div class="actions"><button type="button">${t("cancel")}</button><button type="submit" data-preferred>${t("save")}</button></div></footer>`);
     setupJourneys(form, prefs.geo, row.type === "gate", t);
-    const { delay, unit, enabled, timer } = form.elements;
+    const { delay, unit, enabled, timer, cameraMode } = form.elements;
+    cameraMode.value = this.cameraMode(entry);
+    let serverChanged = false;
+    for (const event of ["input","change","click"]) form.addEventListener(event, e => {
+      if (event === "click" ? e.target.closest("button[data-step]") : e.target !== cameraMode)
+        serverChanged = true;
+    });
     function updateOptions() {
+      form.querySelector(".camera-mode").hidden = !form.querySelector("[data-camera-id]:checked");
       form.querySelector(".hint").hidden = enabled.checked;
       form.querySelector(".timing").hidden = !timer.checked;
       if (!timer.checked && !delay.validity.valid) {
@@ -791,7 +906,9 @@ class AutoEntry extends HTMLElement {
       if (system) changes.systemDisabled = !fields.system.checked;
       save.disabled = true;
       try {
-        await this.h.callWS({ ...request, changes });
+        if (serverChanged)
+          await this.h.callWS({ ...request, changes });
+        this.setCameraMode(entry, cameraMode.value);
         dialog.close();
       } catch (err) {
         form.querySelector('[role="alert"]').textContent = t(err.code === "conflict" ? "settingsConflict" : "error");
@@ -855,18 +972,26 @@ class AutoEntry extends HTMLElement {
       this.editor?.close();
       this.feedback.clear();
       this.guides.clear();
-      this.clearShots();
+      this.closePreview();
       this.view = null;
       this.render();
     }
     this.h = value;
+    for (const feed of this.preview?.feeds ?? []) {
+      if (feed.player) {
+        feed.player.hass = value;
+        feed.player.stateObj = value.states[feed.id];
+      }
+    }
     this.start();
   }
   connectedCallback() {
+    document.addEventListener("visibilitychange", this.onVisibility);
     this.start();
   }
   disconnectedCallback() {
-    this.clearShots();
+    document.removeEventListener("visibilitychange", this.onVisibility);
+    this.closePreview();
     this.editor?.close();
     clearInterval(this.timer);
     this.timer = null;
@@ -927,15 +1052,17 @@ class AutoEntry extends HTMLElement {
           : !rows.length
             ? "empty"
             : null);
-    for (const [entry, shot] of this.shots) {
-      if (problem || !rows.some(r => r.id === entry && r.cameras?.includes(shot.id)))
-        this.dropShot(entry);
-    }
+    const preview = this.preview;
+    if (preview && (problem || !rows.some(r => r.id === preview.entry &&
+        JSON.stringify(r.cameras) === JSON.stringify(preview.cameras)))) this.closePreview();
     this.refreshPulseSettings();
     const admin = this.h?.user?.is_admin;
     if (!this.content) {
       this.content = document.createElement("div");
-      this.shadowRoot.append(this.content);
+      this.frame = document.createElement("div");
+      this.frame.className = "camera-frame";
+      this.frame.append(this.content);
+      this.shadowRoot.append(this.frame);
     }
     paint(
       this.content,
@@ -953,14 +1080,12 @@ class AutoEntry extends HTMLElement {
                     ? timestamp
                     : r.autoAt;
                 const feedback = this.feedback.get(r.id);
-                const shot = this.shots.get(r.id);
-                const cameraNames = shot && Object.fromEntries(r.cameras.map(id =>
-                  [id, this.h.states?.[id]?.attributes?.friendly_name || id]));
-                return card({ ...r, shot, cameraNames, guided:this.guides.has(r.id), autoAt, feedback }, t, admin, admin, true);
+                return card({ ...r, guided:this.guides.has(r.id), autoAt, feedback }, t, admin, admin, true);
               })
               .join("")
-      }${c.show_version === true || rows.some(r => r.needsSync) ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.16 · ${t("integrationVersion")} ${esc(v?.version || "—")} · AutoEntry ${esc(v?.appVersion || "—")}</small>` : ""}</ha-card>`,
+      }${c.show_version === true || rows.some(r => r.needsSync) ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.17 · ${t("integrationVersion")} ${esc(v?.version || "—")} · AutoEntry ${esc(v?.appVersion || "—")}</small>` : ""}</ha-card>`,
     );
+    if (this.preview) this.positionPreview();
   }
   getCardSize() {
     return (

@@ -9,8 +9,11 @@ export const languages = {
 };
 const strings = {
   cameras: "Cameras|Kamery|Kameras|Cámaras|Caméras|Telecamere|Câmaras",
-  snapshot: "Snapshot|Zdjęcie|Einzelbild|Captura|Instantané|Istantanea|Imagem",
-  refreshShot: "Refresh|Odśwież|Aktualisieren|Actualizar|Actualiser|Aggiorna|Atualizar",
+  liveCamera: "Live|Na żywo|Live|En vivo|Direct|Dal vivo|Em direto",
+  slowCamera: "Every 5 s|Co 5 s|Alle 5 s|Cada 5 s|Toutes les 5 s|Ogni 5 s|A cada 5 s",
+  localCamera: "Camera mode on this device|Tryb kamer na tym urządzeniu|Kameramodus auf diesem Gerät|Modo de cámara en este dispositivo|Mode caméra sur cet appareil|Modalità su questo dispositivo|Modo neste dispositivo",
+  liveError: "Live unavailable|Brak transmisji|Kein Livestream|Sin emisión|Direct indisponible|Diretta non disponibile|Sem transmissão",
+  nextCamera: "Next cameras|Następne kamery|Weitere Kameras|Más cámaras|Caméras suivantes|Altre telecamere|Mais câmaras",
   shotError: "Unable to load snapshot|Nie udało się pobrać zdjęcia|Bild nicht verfügbar|Captura no disponible|Image indisponible|Immagine non disponibile|Imagem indisponível",
   hideShot: "Hide|Ukryj|Ausblenden|Ocultar|Masquer|Nascondi|Ocultar",
   doorOpen: "Door open|Drzwi otwarte|Tür offen|Puerta abierta|Porte ouverte|Porta aperta|Porta aberta",

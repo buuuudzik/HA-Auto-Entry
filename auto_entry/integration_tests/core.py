@@ -288,7 +288,7 @@ async def run(home):
         handler(hass, connection, {"id": 4, "type": "auto_entry/status"})
         view = await asyncio.wait_for(result, 3)
         assert view["version"] == "0.3.16"
-        assert view["appVersion"] == "0.3.16"
+        assert view["appVersion"] == "0.3.17"
         drive = next(r for r in view["statuses"] if r["id"] == "drive")
         assert drive["cyclic"] and drive["needsSync"] and "recover" in drive["actions"]
         assert drive["stepPhase"] == "pulse"

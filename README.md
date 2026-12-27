@@ -1,8 +1,8 @@
-# AutoEntry 0.3.16
+# AutoEntry 0.3.17
 
-Open and unlocked doors have distinct red warnings. The app and cards are 0.3.16. Install the updated integration and cards, restart Home Assistant Core and refresh the dashboard.
+The 0.3.17 app and dashboard cards work with Core integration 0.3.16. Refresh the dashboard after updating from 0.3.16.
 
-**On-demand cameras.** Choose cameras in entrance settings. Tap the camera icon on the dashboard for one still. Switch cameras or tap Refresh to request another image. Hide restores the illustration. The timestamp shows retrieval time. A snapshot can be stale.
+**On-demand cameras.** Select cameras in entrance settings. The camera button opens a live, muted overlay with up to two cameras side by side. Switch to **Every 5 s** for slow connections. Both the overlay and widget settings remember this choice locally for each account and entrance. Close the overlay or hide the tab to stop playback and refreshes. The still timestamp shows retrieval time. Images may be delayed.
 
 **Open / Stop / Close** appears in gate settings and on the card when calibration is needed. It sends one pulse to a cyclic gate. If the next direction is unknown, open **Calibrate position**. Watch the entire travel area and confirm each pulse only when clear. The guide never starts motion by itself. A stationary gate with a confirmed closed contact restores the reference position. The next observed opening can start the full autoclose timer. Reinstall the integration and cards, restart Home Assistant Core and refresh the browser after updating.
 
@@ -40,9 +40,9 @@ Lamp state changes within the last 3 seconds indicate movement, including a chan
 
 ## Polski
 
-W wersji 0.3.16 zaktualizuj aplikację, zainstaluj integrację i karty w ustawieniach AutoEntry, uruchom ponownie Home Assistant Core i odśwież pulpit.
+Po aktualizacji z 0.3.16 do 0.3.17 odśwież pulpit. Integracja Core pozostaje w wersji 0.3.16. Przy aktualizacji ze starszej wersji zainstaluj też integrację i karty w ustawieniach AutoEntry, po czym uruchom ponownie HA Core.
 
-**Kamery na żądanie.** W ustawieniach wejścia zaznacz kamery i zapisz zmiany. Na pulpicie naciśnij ikonę kamery obok nazwy. Zdjęcie zastąpi ilustrację. Kolejne zdjęcie pobierzesz po wybraniu innej kamery lub naciśnięciu „Odśwież”. „Ukryj” przywraca ilustrację. Godzina wskazuje czas pobrania. Zdjęcie może być nieaktualne i nie potwierdza, że strefa ruchu jest wolna.
+**Kamery na żądanie.** W ustawieniach wejścia zaznacz kamery. Ikona kamery otwiera podgląd w miejscu animacji. Domyślnie odtwarzany jest obraz na żywo bez dźwięku. Dwie kamery widać obok siebie, kolejne są dostępne przez przełącznik stron. Na wolniejszym łączu wybierz **Co 5 s**. W ustawieniach widżetu zapisz wybór przyciskiem „Zapisz”. Zmiana trybu w podglądzie zapisuje się od razu. Wybór jest lokalny dla przeglądarki, konta i wejścia. Zamknięcie podglądu lub ukrycie karty przeglądarki kończy odtwarzanie i odświeżanie. Godzina przy zdjęciu wskazuje czas pobrania. Obraz może być opóźniony i nie potwierdza, że strefa ruchu jest wolna.
 
 ![Drzwi niezaryglowane i otwarte](screenshots/door-warnings-pl.png)
 
@@ -162,7 +162,7 @@ Obie karty domyślnie ukrywają wersje. Aby pokazać wersję karty i integracji,
 
 ## Deutsch
 
-Kameras in den Einstellungen auswählen. Das Kamerasymbol lädt ein Einzelbild. Nur ein Kamerawechsel oder „Aktualisieren“ lädt ein weiteres Bild.
+Das Kamerasymbol öffnet bis zu zwei Livebilder nebeneinander. Alternativ alle 5 s aktualisieren. Die Auswahl wird lokal gespeichert. Schließen beendet die Anzeige.
 
 Bei unbekannter Richtung „Position kalibrieren“ öffnen. Einen Impuls nur bei freier Sicht und freiem Fahrweg bestätigen. Der geschlossene Endkontakt stellt die Position wieder her.
 
@@ -182,7 +182,7 @@ Repository hinzufügen, AutoEntry installieren und starten. Unter **Zugang hinzu
 
 ## Español
 
-Elige las cámaras en los ajustes. El icono de cámara carga una captura. Cambia de cámara o pulsa Actualizar para obtener otra.
+El icono abre hasta dos cámaras en vivo en paralelo. Puedes actualizar cada 5 s. La opción se guarda en el dispositivo. Cerrar detiene la reproducción.
 
 Si se desconoce el sentido, elige «Calibrar posición». Confirma cada pulso solo con visibilidad total y la zona libre. El contacto de cierre restablece la posición.
 
@@ -202,7 +202,7 @@ Añade el repositorio, instala e inicia AutoEntry. Elige el contacto y su estado
 
 ## Français
 
-Choisissez les caméras dans les réglages. L’icône charge un instantané. Changez de caméra ou appuyez sur Actualiser pour en obtenir un autre.
+L’icône affiche deux caméras côte à côte en direct ou une image toutes les 5 s. Ce choix reste sur cet appareil. Fermer arrête la lecture.
 
 Si le sens est inconnu, choisissez « Calibrer la position ». Confirmez chaque impulsion uniquement avec une vue complète et une zone libre. Le contact fermé rétablit la position.
 
@@ -222,7 +222,7 @@ Ajoutez le dépôt, installez et démarrez AutoEntry. Sélectionnez le contact e
 
 ## Italiano
 
-Seleziona le telecamere nelle impostazioni. Tocca l’icona per una foto. Cambia telecamera o tocca Aggiorna per una nuova foto.
+L’icona mostra fino a due telecamere affiancate, in diretta o con aggiornamento ogni 5 s. La scelta resta sul dispositivo. Chiudi per interrompere.
 
 Se la direzione è ignota, scegli «Calibra posizione». Conferma ogni impulso solo con piena visibilità e area libera. Il contatto di chiusura ripristina la posizione.
 
@@ -242,7 +242,7 @@ Aggiungi il repository, installa e avvia AutoEntry. Scegli il contatto e lo stat
 
 ## Português
 
-Escolhe as câmaras nas definições. O ícone carrega uma imagem. Muda de câmara ou toca em Atualizar para obter outra.
+O ícone mostra até duas câmaras lado a lado, em direto ou com atualização a cada 5 s. A opção fica guardada neste dispositivo. Fechar termina a reprodução.
 
 Se a direção for desconhecida, escolhe «Calibrar posição». Confirma cada impulso apenas com visibilidade total e área livre. O contacto de fecho repõe a posição.
 
