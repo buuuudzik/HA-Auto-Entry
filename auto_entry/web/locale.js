@@ -8,6 +8,11 @@ export const languages = {
   pt: "Português",
 };
 const strings = {
+  cameras: "Cameras|Kamery|Kameras|Cámaras|Caméras|Telecamere|Câmaras",
+  snapshot: "Snapshot|Zdjęcie|Einzelbild|Captura|Instantané|Istantanea|Imagem",
+  refreshShot: "Refresh|Odśwież|Aktualisieren|Actualizar|Actualiser|Aggiorna|Atualizar",
+  shotError: "Unable to load snapshot|Nie udało się pobrać zdjęcia|Bild nicht verfügbar|Captura no disponible|Image indisponible|Immagine non disponibile|Imagem indisponível",
+  hideShot: "Hide|Ukryj|Ausblenden|Ocultar|Masquer|Nascondi|Ocultar",
   doorOpen: "Door open|Drzwi otwarte|Tür offen|Puerta abierta|Porte ouverte|Porta aperta|Porta aberta",
   doorUnlocked: "Door closed, unlocked|Drzwi zamknięte, ale niezaryglowane|Tür geschlossen, nicht verriegelt|Puerta cerrada sin bloquear|Porte fermée, non verrouillée|Porta chiusa, non bloccata|Porta fechada, destrancada",
   lockReleased: "Lock unlocked|Zamek odryglowany|Schloss entriegelt|Cerradura desbloqueada|Serrure déverrouillée|Serratura sbloccata|Fechadura destrancada",
@@ -63,7 +68,7 @@ const strings = {
 
   useCycle:
     "Use the Open output as Open / Stop / Close|Przenieś styk z „Otwórz” do „Otwórz / Stop / Zamknij”|Öffnen als Schrittimpuls verwenden|Usar Abrir como pulso cíclico|Utiliser Ouvrir comme impulsion cyclique|Usa Apri come impulso ciclico|Usar Abrir como impulso cíclico",
-  rawStep: "Step / Stop pulse|Impuls Step/Stop|Impuls / Stopp|Pulso / Parar|Impulsion / Arrêt|Impulso / Stop|Impulso / Parar",
+  rawStep: "Open / Stop / Close|Otwórz / Stop / Zamknij|Öffnen / Stopp / Schließen|Abrir / Parar / Cerrar|Ouvrir / Arrêter / Fermer|Apri / Stop / Chiudi|Abrir / Parar / Fechar",
   calibrate: "Calibrate position|Kalibruj pozycję|Position kalibrieren|Calibrar posición|Calibrer la position|Calibra posizione|Calibrar posição",
   guideIdle: "Watch the gate. If clear, send one pulse and observe. Only the closed contact confirms zero travel.|Obserwuj bramę. Gdy strefa jest wolna, wyślij jeden impuls i sprawdź ruch. Czekaj na sygnał zamknięcia.|Tor beobachten. Bei freier Bahn einen Impuls senden und auf den Endkontakt warten.|Observa la puerta. Si está despejado, envía un pulso y espera el contacto de cierre.|Surveillez le portail. Si la zone est libre, envoyez une impulsion et attendez le contact fermé.|Osserva il cancello. Se libero, invia un impulso e attendi il contatto di chiusura.|Observa o portão. Se a zona estiver livre, envia um impulso e aguarda o contacto de fecho.",
   guideMotion: "Motion detected. Watch the gate and wait for it to stop.|Wykryto ruch. Obserwuj bramę i poczekaj na zatrzymanie.|Bewegung erkannt. Tor bis zum Stillstand beobachten.|Movimiento detectado. Observa hasta que se detenga.|Mouvement détecté. Surveillez jusqu’à l’arrêt.|Movimento rilevato. Osserva fino all’arresto.|Movimento detetado. Observa até parar.",

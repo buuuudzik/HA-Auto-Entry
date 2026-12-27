@@ -86,6 +86,7 @@ async def run(home):
         assert settings["duration"] == 60
         changes = {key: settings[key] for key in ("revision", "geo", "disabled", "autocloseDisabled")}
         changes["duration"] = 120
+        changes["cameras"] = ["camera.garden", "camera.drive"]
         try:
             await edit_settings("user", changes=changes)
         except RuntimeError as err:
@@ -93,7 +94,22 @@ async def run(home):
         else:
             raise AssertionError("Non-admin could edit settings")
         await edit_settings("admin", changes=changes)
-        assert (await edit_settings("admin"))["duration"] == 120
+        updated = await edit_settings("admin")
+        assert updated["duration"] == 120
+        assert updated["cameras"] == changes["cameras"]
+        for expected in [[], ["camera.drive"], changes["cameras"]]:
+            result = asyncio.get_running_loop().create_future()
+            connection.user = SimpleNamespace(
+                is_admin=False,
+                permissions=SimpleNamespace(check_entity=lambda entity, policy:
+                    not entity.startswith("camera.") or entity in expected),
+            )
+            handler(hass, connection, {"id": 5, "type": "auto_entry/status"})
+            visible = await asyncio.wait_for(result, 3)
+            drive = next(row for row in visible["statuses"] if row["id"] == "drive")
+            assert drive["cameras"] == expected
+            assert "open" in drive["actions"]
+
         auto_at = "sensor.auto_entry_drive_autoclose_at"
         assert hass.states.get(auto_at).attributes["device_class"] == "timestamp"
         assert hass.states.get(auto_at).state == "unknown"
@@ -271,8 +287,8 @@ async def run(home):
         connection.user = users["user"]
         handler(hass, connection, {"id": 4, "type": "auto_entry/status"})
         view = await asyncio.wait_for(result, 3)
-        assert view["version"] == "0.3.14"
-        assert view["appVersion"] == "0.3.15"
+        assert view["version"] == "0.3.16"
+        assert view["appVersion"] == "0.3.16"
         drive = next(r for r in view["statuses"] if r["id"] == "drive")
         assert drive["cyclic"] and drive["needsSync"] and "recover" in drive["actions"]
         assert drive["stepPhase"] == "pulse"

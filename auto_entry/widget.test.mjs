@@ -13,7 +13,7 @@ globalThis.customElements = {
     elements.set(name, klass);
   },
 };
-const { card, icon } = await import("./web/widget.js");
+const { card, icon, pulseControl } = await import("./web/widget.js");
 const render = (row) => card({ duration: 60, ...row }, translate("pl"));
 
 test("door leaf displays only confirmed lock states on closed doors", () => {
@@ -229,18 +229,18 @@ test("guided contact calibration uses live feedback and never offers stale STOP"
     needsSync:true,state:"not_closed",stepPhase:"pulse",actions:["step","recover"]};
   const idle=render(gate);
   assert.match(idle,/Kalibruj pozycję/);
-  assert.match(idle,/data-action="recover" data-confirm=.*Impuls Step\/Stop/);
+  assert.match(idle,/data-action="recover" data-confirm=.*Otwórz \/ Stop \/ Zamknij/);
   assert.doesNotMatch(idle,/data-action="close" data-preferred/);
   assert.match(render({...gate,guided:true}),/Obserwuj bramę/);
   const moving=render({...gate,needsSync:false,guided:true,state:"moving",moving:true,
     actions:["step","stop"],stepPhase:"stop"});
   assert.match(moving,/Wykryto ruch/);
-  assert.match(moving,/data-phase="stop"/);
+  assert.doesNotMatch(moving,/data-phase="stop"/);
   assert.doesNotMatch(moving,/data-confirm=/);
   const done=render({...gate,needsSync:false,guided:true,state:"closed",closed:true,
     actions:["step","open"],stepPhase:"open"});
   assert.match(done,/Kontaktron potwierdził zamknięcie/);
-  assert.doesNotMatch(done,/Impuls Step\/Stop/);
+  assert.doesNotMatch(done,/Otwórz \/ Stop \/ Zamknij/);
 });
 
 test("calibration starts without actuation, requires confirmation, preserves STOP phase",async t=>{
@@ -293,4 +293,71 @@ test("door warnings distinguish open leaf from unlocked lock on both surfaces",(
       draw(false,"open","gate"),draw(false,"open","wicket")])
       assert.doesNotMatch(html,/data-door-alert=/);
   }
+});
+
+test("cyclic control stays in settings and only appears on a gate card for recovery",()=>{
+  const t=translate("pl");
+  const button=icon("pulse")+"Otwórz / Stop / Zamknij";
+  for(const [state,phase] of [["closed","open"],["opened","close"],["opening","stop"],["partial","close"]]){
+    const r={type:"gate",cyclic:true,id:"drive",state,stepPhase:phase,duration:60,actions:["step",phase]};
+    for(const compact of [false,true]){
+      const html=card(r,t,true,true,compact);
+      assert.ok(!html.includes(button));
+      assert.equal(html.match(/class="actions"/g).length,1);
+      const lost=card({...r,state:"not_closed",needsSync:true,actions:["recover"],stepPhase:"pulse"},t,true,true,compact);
+      assert.ok(lost.includes(button));
+    }
+    const settings=pulseControl(r,t);
+    assert.ok(settings.includes(button));
+    assert.ok(settings.includes('data-phase="'+phase+'"'));
+    assert.equal(settings.includes("data-confirm"),phase!=="stop");
+    assert.match(pulseControl({...r,actions:[]},t),/disabled/);
+    assert.equal(pulseControl({...r,cyclic:false},t),"");
+  }
+});
+
+test("snapshots are requested once per click, never on refresh, and dropped on revocation",async t=>{
+  globalThis.window={matchMedia:()=>({matches:true})};
+  t.after(()=>delete globalThis.window);
+  const Widget=elements.get("auto-entry-zone");
+  const w=new Widget();
+  w.localName="auto-entry-zone";
+  w.content={querySelectorAll:()=>[]};
+  const calls=[];
+  const row={id:"drive",type:"gate",cameras:["camera.one","camera.two"]};
+  w.view={connected:true,statuses:[row]};
+  w.h={states:{},fetchWithAuth:async (path,opts)=>{
+    calls.push(path);
+    assert.equal(opts.cache,"no-store");
+    return new Response(new Blob(["mock"],{type:"image/jpeg"}));
+  }};
+  w.setConfig({entry:"drive"});
+  assert.match(w.content.innerHTML,/data-camera="drive"/);
+  assert.doesNotMatch(w.content.innerHTML,/<img/);
+  await w.requestShot("drive","camera.other");
+  assert.deepEqual(calls,[]);
+  await w.requestShot("drive");
+  w.render();
+  w.render();
+  assert.match(w.content.innerHTML,/<img src="blob:/);
+  assert.deepEqual(calls,["/api/camera_proxy/camera.one"]);
+  await w.requestShot("drive","camera.two");
+  assert.equal(calls.length,2);
+  row.cameras=[];
+  w.render();
+  assert.equal(w.shots.size,0);
+  assert.doesNotMatch(w.content.innerHTML,/data-camera=|<img/);
+});
+test("a late camera response cannot reopen a hidden snapshot",async()=>{
+  const Widget=elements.get("auto-entry-zone");
+  const w=new Widget();
+  w.render=()=>{};
+  w.view={connected:true,statuses:[{id:"front",cameras:["camera.front"]}]};
+  let finish;
+  w.h={fetchWithAuth:()=>new Promise(resolve=>{finish=resolve})};
+  const pending=w.requestShot("front");
+  w.dropShot("front");
+  finish(new Response(new Blob(["mock"],{type:"image/jpeg"})));
+  await pending;
+  assert.equal(w.shots.size,0);
 });

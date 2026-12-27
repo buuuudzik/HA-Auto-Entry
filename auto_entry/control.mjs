@@ -182,7 +182,7 @@ export function controller(ha, log = () => {}) {
     const c = e.control ?? defaults();
     // Adjusting the timer must not replay a held GeoTrigger request.
     const key = JSON.stringify([
-      { ...e, control: { ...c, duration: null, autocloseDisabled: null, carControl: null } },
+      { ...e, cameras: undefined, control: { ...c, duration: null, autocloseDisabled: null, carControl: null } },
       !!config.disabled,
     ]);
     let m = memory.get(e.id);

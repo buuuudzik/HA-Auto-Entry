@@ -25,11 +25,15 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.3.14",
+        "version": "0.3.16",
         "connected": result["connected"],
         "appVersion": result.get("appVersion"),
         "statuses": [
             {
+                "cameras": [
+                    camera for camera in status.get("cameras", [])
+                    if user.is_admin or user.permissions.check_entity(camera, POLICY_READ)
+                ],
                 "actions": [
                     action
                     for action, cmd in status.get("actions", {}).items()
@@ -260,6 +264,7 @@ async def async_setup(hass, config):
             vol.Required("disabled"): bool,
             vol.Required("autocloseDisabled"): bool,
             vol.Optional("carControl"): bool,
+            vol.Optional("cameras"): [vol.Match(r"^camera\.[a-z0-9_]+$")],
             vol.Required("duration"): vol.All(int, vol.Range(min=1, max=86400)),
             vol.Required("geo"): [{
                 vol.Required("id"): str,

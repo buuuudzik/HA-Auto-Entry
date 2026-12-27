@@ -1,6 +1,6 @@
 import { weekEditor } from "./week.js";
 import { setupJourneys, readSource } from "./journey.js";
-import { paint, execute, commandProblem, card, cardCss, icon, esc } from "./widget.js";
+import { paint, execute, cameraChoices, pulseControl, commandProblem, card, cardCss, icon, esc } from "./widget.js";
 import { languages, translate } from "./locale.js";
 const $ = (q) => document.querySelector(q),
   dialog = $("dialog");
@@ -152,21 +152,26 @@ function list() {
         warn(err);
       }
     };
-  for (const btn of document.querySelectorAll("[data-action]"))
-    btn.onclick = async () => {
-      try {
-        if (btn.dataset.confirm && !confirm(btn.dataset.confirm)) return;
-        await execute(
-          window.parent.document.querySelector("home-assistant").hass,
-          btn,
-        );
-      } catch (err) {
-        warn(err);
-        $("#notice").textContent = t(commandProblem(err));
-      }
-    };
+  for (const btn of document.querySelectorAll("#list [data-action]"))
+    btn.onclick = () => sendAction(btn);
   for (const btn of document.querySelectorAll("[data-index]"))
     btn.onclick = () => edit(data.config.entries[btn.dataset.index]);
+}
+async function sendAction(btn, note) {
+  try {
+    if (btn.dataset.confirm && !confirm(btn.dataset.confirm)) return;
+    await execute(
+      window.parent.document.querySelector("home-assistant").hass,
+      btn,
+    );
+    if (note) note.textContent = t("sent");
+  } catch (err) {
+    if (note) note.textContent = t(commandProblem(err));
+    else {
+      warn(err);
+      $("#notice").textContent = t(commandProblem(err));
+    }
+  }
 }
 async function save(config) {
   if (busy) return;
@@ -288,10 +293,12 @@ function edit(entry) {
  </div><div class="editor-body">
  ${input("name", "text", "required maxlength=80")}
  <datalist id="all">${choices(data.entities)}</datalist><datalist id="locks">${choices(data.entities.filter((id) => id.startsWith("lock.")))}</datalist>
+ ${cameraChoices(data.entities, e.cameras ?? [], t)}
  ${entity("contact")}<label>${t("closedWhen")}<select name="closedWhen">${options(Object.fromEntries(["off", "on", "open", "closed", "true", "false", "0", "1"].map((k) => [k, k])), e.closedWhen)}</select></label>
  <fieldset id="gate">${entity("lamp")}<div class="times">${["openSeconds", "closeSeconds"].map((k) => input(k, "number", `min="1" max="3600" step="any" placeholder="${t("auto")}"`)).join("")}</div>
  <small>${t("hint")}</small>${measured?.open ? `<strong>${t("learned")} ↑ ${measured.open.toFixed(1)} s ↓ ${measured.close.toFixed(1)} s</strong><label class="inline"><input type="checkbox" id="reset">${t("reset")}</label>` : ""}</fieldset>
  <fieldset id="outputs"><small>${t("pulse")}</small><div class="times">${["cycle", "cover", "open", "stop", "close"].map((k) => `<label>${t(k)}<input name="${k}" list="${k === "cover" ? "covers" : "pulses"}" value="${esc(control[k])}">${k === "cycle" ? `<small>${t("cycleHint")}</small>` : ""}</label>`).join("")}</div>
+ <div id="pulse-settings" hidden><div class="ae"></div><small role="status"></small></div>
  <button type="button" id="use-cycle" hidden>${icon("gate")}${t("useCycle")}</button>
  <datalist id="covers">${choices(data.entities.filter((id) => id.startsWith("cover.")))}</datalist><datalist id="pulses">${choices(data.entities.filter((id) => /^(button|input_button|switch)\./.test(id) && !id.includes(".auto_entry_")))}</datalist></fieldset>
  <fieldset id="lock">${entity("lock")}</fieldset>
@@ -444,6 +451,18 @@ function edit(entry) {
   }
   function syncCycle() {
     const val = (k) => form.elements.namedItem(k).value.trim();
+    const slot = $("#pulse-settings");
+    const saved = entry?.control?.cycle;
+    const live = data.connected && saved && val("cycle") === saved &&
+      data.statuses.find(r => r.id === entry.id);
+    const html = pulseControl(live, t);
+    slot.hidden = !html;
+    if (slot.contentKey !== html) {
+      slot.contentKey = html;
+      slot.querySelector(".ae").innerHTML = html;
+      const btn = slot.querySelector("button");
+      if (btn) btn.onclick = () => sendAction(btn, slot.querySelector("small"));
+    }
     $("#use-cycle").hidden =
       !val("open") ||
       !!val("cover") ||
@@ -451,6 +470,7 @@ function edit(entry) {
       !!val("close") ||
       !!val("stop");
   }
+  dialog.refreshPulse = syncCycle;
   $("#outputs").oninput = syncCycle;
   $("#use-cycle").onclick = () => {
     form.elements.namedItem("cycle").value =
@@ -471,6 +491,7 @@ function edit(entry) {
   form.onsubmit = (event) => {
     event.preventDefault();
     const row = Object.fromEntries(new FormData(form));
+    row.cameras = [...form.querySelectorAll("[data-camera-id]:checked")].map(el => el.dataset.cameraId);
     const list = (k) => row[k].split(/[,\s]+/).filter(Boolean);
     const mobileAlerts = readMobile();
     if (mobileAlerts === null) return;
@@ -598,11 +619,13 @@ async function poll() {
       data.connected !== next.connected ||
       JSON.stringify(data.config) !== JSON.stringify(next.config);
     data = next;
+    if (dialog.open) dialog.refreshPulse?.();
     if (changed) render();
     else if (!settings) list();
   } catch (e) {
     if (data) {
       data.connected = false;
+      if (dialog.open) dialog.refreshPulse?.();
       data.statuses = data.statuses.map((r) => ({
         ...r,
         state: "unknown",

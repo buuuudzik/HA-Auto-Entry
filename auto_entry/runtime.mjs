@@ -144,6 +144,7 @@ export function createRuntime({ ha, file }) {
         type: e.type,
         name: e.name,
         entities,
+        cameras: e.cameras ?? [],
         ...reading,
         ...(e.type === "gate" && e.lamp
           ? {
@@ -319,13 +320,14 @@ export function createRuntime({ ha, file }) {
       if (changes === undefined)
         return {
           revision, disabled: c.disabled, autocloseDisabled: c.autocloseDisabled, carControl:c.carControl !== false,
-          duration: c.duration, geo: c.geo, sources: [...sources],
+          duration: c.duration, geo: c.geo, sources: [...sources], cameras: item.cameras ?? [],
           systemDisabled: !!config.disabled,
         };
       if (changes.revision !== revision || !connected ||
           !Array.isArray(changes.geo) || changes.geo.some((g) => !sources.has(g.id)))
         throw Error("Invalid or stale preferences");
       const { disabled, autocloseDisabled, duration, geo } = changes;
+      if (changes.cameras !== undefined) item.cameras = changes.cameras;
       if (changes.systemDisabled !== undefined) next.disabled = changes.systemDisabled;
       if (changes.carControl !== undefined) c.carControl = changes.carControl;
       Object.assign(c, { disabled, autocloseDisabled, duration, geo });
@@ -389,8 +391,8 @@ export function createRuntime({ ha, file }) {
         if (
           JSON.stringify(before.get(id)?.learned) ===
             JSON.stringify(g.learned) &&
-          JSON.stringify({ ...before.get(id)?.e, control: null }) ===
-            JSON.stringify({ ...g.e, control: null })
+          JSON.stringify({ ...before.get(id)?.e, cameras: undefined, control: null }) ===
+            JSON.stringify({ ...g.e, cameras: undefined, control: null })
         ) {
           const previous = before.get(id);
           if (previous.e.control?.cycle !== g.e.control?.cycle)
@@ -410,7 +412,7 @@ export function createRuntime({ ha, file }) {
         .sort(),
     }),
     widgetView: () => ({
-      appVersion: "0.3.15",
+      appVersion: "0.3.16",
       connected,
       widgetsAdminOnly: config.widgetsAdminOnly,
       statuses: rows,
@@ -423,7 +425,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.3.14" &&
+          (await ha.call("auto_entry/status")).version === "0.3.16" &&
           subscriptions.size > 0
         );
       } catch {

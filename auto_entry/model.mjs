@@ -29,6 +29,12 @@ export function validate(data) {
       throw Error("Invalid or duplicate entry");
     ids.add(id);
     const item = { id, type, name: name.trim(), contact, closedWhen };
+    if (e.cameras !== undefined) {
+      if (!Array.isArray(e.cameras) || e.cameras.some(id =>
+          typeof id !== "string" || !/^camera\.[a-z0-9_]+$/.test(id)))
+        throw Error("Invalid cameras");
+      if (e.cameras.length) item.cameras = [...new Set(e.cameras)];
+    }
     if (type === "gate") {
       for (const k of ["openSeconds", "closeSeconds"]) {
         if (e[k] != null && (!Number.isFinite(e[k]) || e[k] < 1 || e[k] > 3600))

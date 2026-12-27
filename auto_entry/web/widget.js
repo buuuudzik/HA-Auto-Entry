@@ -7,6 +7,8 @@ export const esc = (s) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 const paths = {
+  camera: "M3 6h4l2-3h6l2 3h4v14H3ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
+  pulse: "M2 12h5l3-9 4 18 3-9h5",
   minus: "M5 12h14",
   power: "M12 2v10M6 5a9 9 0 1 0 12 0",
   car: "M3 11l3-6h12l3 6v7H3zM3 11h18M6 14h2m8 0h2M5 18v2m14-2v2",
@@ -52,6 +54,11 @@ export const cardCss = `
 .ae .motion{background:#dcf2ff;color:#115e90}
 .ae .tag svg,.ae .clock svg,.ae .metric svg,.ae .note svg{width:16px;height:16px;flex:none}
 .ae .stage{position:relative}
+.ae .snapshot{display:grid;gap:7px;min-width:0}
+.ae .snapshot img{display:block;width:100%;max-height:42vh;object-fit:contain;border-radius:12px;background:#17242d}
+.ae .snapshot select{font:inherit;width:100%;min-width:0;padding:9px;color:var(--ink);background:var(--tint);border:0;border-radius:10px}
+.ae .snapshot small{font-weight:600;color:var(--muted)}
+.options [data-pulse-settings]:not([hidden]){padding-bottom:10px}
 .ae .percent{position:absolute;top:8px;right:8px;padding:3px 8px;border-radius:10px;background:#ffffffd9;color:#193544;font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 .ae .scene{display:block;width:100%;border-radius:14px;max-height:164px;background:#e1f3f5}
 .ae .metric{justify-content:space-between;font-size:13px;font-weight:550;color:var(--muted);gap:5px}
@@ -389,17 +396,29 @@ function pauseControl(r, t, editable) {
   return until ? `<div class="snooze" role="status"><span>${icon("pause")}${t("pauseUntil")} ${until}</span>${button}</div>` : !editable || r.disabled ? "" :
     `<div class="pause-row"><button type="button" data-entry="${esc(r.id)}" data-pause="true">${icon("pause")}${t("pauseHour")}</button><button type="button" data-entry="${esc(r.id)}" data-pause="today">${icon("power")}${t("pauseDay")}</button></div>`;
 }
-function controls(r, t) {
-  if (r.duration == null) return "";
+function pulseState(r) {
   const gate = r.type === "gate";
   const available = a => Array.isArray(r.actions) ? r.actions.includes(a) : !!r.actions?.[a];
   const recovery = gate && !r.pauseUntil && available("recover");
   const sync = gate && (r.needsSync || recovery);
-  const cyclic = gate && (sync || r.cyclic);
   const phase = r.stepPhase;
   const pulse = recovery ? "recover" : "step";
   const canPulse = !r.pauseUntil && (recovery ||
     (!sync && available("step") && ["open","close","stop"].includes(phase)));
+  return { available, sync, canPulse, pulse, phase, recovery };
+}
+
+export function pulseControl(r, t) {
+  if (r?.type !== "gate") return "";
+  const { sync, canPulse, pulse, phase, recovery } = pulseState(r);
+  if (!r.cyclic && !sync) return "";
+  return `<div class="actions"><button type="button" data-entry="${esc(r.id)}" data-action="${pulse}" ${phase === "stop" ? "" : `data-confirm="${esc(r.name)} · ${esc(t("confirmPulse"))}"`} ${!recovery && phase ? `data-phase="${esc(phase)}"` : ""} ${!canPulse ? "disabled" : "data-preferred"}>${icon("pulse")}${t("rawStep")}</button></div>`;
+}
+
+function controls(r, t) {
+  if (r.duration == null) return "";
+  const gate = r.type === "gate";
+  const { available, sync, canPulse } = pulseState(r);
   const calibrated = r.closed === true && r.moving === false && r.state === "closed";
   const guide = r.guided && (r.moving ? "guideMotion" : calibrated ? "guideDone" :
     r.closed == null || r.state === "unknown" ? "noInput" :
@@ -456,10 +475,8 @@ function controls(r, t) {
   ${r.blockers?.length ? `<small>${esc(r.blockers.join(", "))}</small>` : ""}
   ${sync ? `<div class="note">${icon("alert")}${t("syncGate")}</div>` : ""}
   ${guide ? `<div class="note" role="status">${icon("info")}${t(guide)}</div>` : ""}
-  ${cyclic ? `<div class="actions">
-    ${guide && calibrated ? "" : `<button type="button" data-entry="${esc(r.id)}" data-action="${pulse}" ${phase === "stop" ? "" : `data-confirm="${esc(r.name)} · ${esc(t("confirmPulse"))}"`} ${!recovery && phase ? `data-phase="${esc(phase)}"` : ""} ${!canPulse ? "disabled" : sync ? "data-preferred" : ""}>${t("rawStep")}</button>`}
-    ${sync || guide ? `<button type="button" data-guide="${esc(r.id)}">${t(guide ? calibrated ? "done" : "cancel" : "calibrate")}</button>` : ""}
-  </div>` : ""}
+  ${sync ? pulseControl(r, t) : ""}
+  ${sync || guide ? `<div class="actions"><button type="button" data-guide="${esc(r.id)}">${t(guide ? calibrated ? "done" : "cancel" : "calibrate")}</button></div>` : ""}
   <div class="actions">${(gate ? ["open", "stop", "close"] : ["close", "open"])
     .map((a) => {
       const k = gate ? a : a === "open" ? "unlock" : "bolt";
@@ -468,6 +485,27 @@ function controls(r, t) {
     })
     .join("")}</div>`;
 }
+export function cameraChoices(ids, selected, t, states = {}) {
+  const cameras = [...new Set([...selected, ...ids.filter(id => id.startsWith("camera."))])];
+  if (!cameras.length) return "";
+  return `<details><summary>${icon("camera")} ${t("cameras")}</summary>${cameras.map(id =>
+    `<label class="setting toggle"><span>${esc(states[id]?.attributes?.friendly_name || id)}</span><input type="checkbox" data-camera-id="${esc(id)}" ${selected.includes(id) ? "checked" : ""}></label>`
+  ).join("")}</details>`;
+}
+
+function snapshotView(r, t) {
+  const shot = r.shot;
+  const choose = r.cameras.length > 1
+    ? `<select data-camera-select="${esc(r.id)}" aria-label="${t("cameras")}">${r.cameras.map(id =>
+      `<option value="${esc(id)}" ${shot.id === id ? "selected" : ""}>${esc(r.cameraNames[id])}</option>`).join("")}</select>`
+    : `<strong>${esc(r.cameraNames[shot.id])}</strong>`;
+  return `<div class="snapshot">${choose}
+    ${shot.url ? `<img src="${esc(shot.url)}" alt="${esc(r.cameraNames[shot.id])}"><small>${t("snapshot")} · ${esc(shot.time)}</small>` :
+      `<div role="status">${shot.error ? t(shot.error) : "…"}</div>`}
+    <div class="actions"><button type="button" data-refresh-shot="${esc(r.id)}" ${shot.loading ? "disabled" : ""}>${icon("restart")}${t("refreshShot")}</button>
+    <button type="button" data-hide-shot="${esc(r.id)}">${t("hideShot")}</button></div></div>`;
+}
+
 export function card(r, t, admin = false, editable = admin, compact = false) {
   const gate = r.type === "gate",
     safe = r.closed && (gate || r.lock === "locked") && !r.moving;
@@ -500,8 +538,9 @@ export function card(r, t, admin = false, editable = admin, compact = false) {
   const progress = gate && r.percent != null
     ? ` data-gate="${esc(r.id || r.type)}" data-position="${Number(r.percent)}" data-direction="${esc(r.state)}"${r.visualTarget != null ? ` data-target="${Number(r.visualTarget)}"` : ""}` : "";
   return `<div class="ae"${warning ? ` data-door-alert="${warning}"` : ""}${progress}><div class="headline">${icon(r.type)}<strong>${esc(r.name)}</strong>
+ ${compact && r.cameras?.length && !r.shot ? `<button class="gear" type="button" data-camera="${esc(r.id)}" title="${t("cameras")}" aria-label="${t("cameras")}">${icon("camera")}</button>` : ""}
  ${admin ? `<button class="gear" title="${t("settings")}" aria-label="${t("settings")}" data-settings="${esc(r.id)}">${icon("gear")}</button>` : ""}</div>
- ${compact ? `<div class="stage">${entrance(r, t)}${gate && r.percent != null && r.percent > 0 && r.percent < 100 ? `<span class="percent" data-percent>${Number(r.percent)}%</span>` : ""}</div>` : entrance(r, t)}
+ ${compact && r.shot ? snapshotView(r,t) : compact ? `<div class="stage">${entrance(r, t)}${gate && r.percent != null && r.percent > 0 && r.percent < 100 ? `<span class="percent" data-percent>${Number(r.percent)}%</span>` : ""}</div>` : entrance(r, t)}
  ${warning ? `<div class="door-warning" role="status">${icon(warning === "open" ? "door" : "unlock")}<span>${t(warningText)}</span></div>` :
  compact ? "" : `<div class="metric"><span class="tag ${tone}">${icon(mark)}${t(gate || working || r.lock === "jammed" ? r.state : r.closed == null ? "unknown" : r.closed ? "closed" : "opened")}</span>
  ${gate ? `<b>${t("percent")} · <span data-percent>${r.percent == null ? "—" : r.percent + "%"}</span></b>` : `<b>${hideLock ? "" : icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>`}
@@ -515,10 +554,26 @@ class AutoEntry extends HTMLElement {
     super();
     this.feedback = new Map();
     this.guides = new Set();
+    this.shots = new Map();
     this.attachShadow({ mode: "open" });
+    this.shadowRoot.addEventListener("change", event => {
+      const entry = event.target.dataset?.cameraSelect;
+      if (entry) this.requestShot(entry, event.target.value);
+    });
     this.shadowRoot.addEventListener("click", async (event) => {
       const btn = event.target.closest("button");
       if (!btn || btn.disabled) return;
+      const {camera, refreshShot, hideShot} = btn.dataset;
+      if (hideShot) {
+        this.dropShot(hideShot);
+        this.render();
+        return;
+      }
+      if (camera || refreshShot) {
+        const entry = camera || refreshShot;
+        await this.requestShot(entry, this.shots.get(entry)?.id);
+        return;
+      }
       if (btn.dataset.guide) {
         const id = btn.dataset.guide;
         if (!this.guides.delete(id)) this.guides.add(id);
@@ -564,6 +619,50 @@ class AutoEntry extends HTMLElement {
       }
     });
   }
+  dropShot(entry) {
+    const shot = this.shots.get(entry);
+    this.shots.delete(entry);
+    shot?.controller.abort();
+    if (shot?.url) URL.revokeObjectURL(shot.url);
+  }
+  clearShots() {
+    for (const id of this.shots.keys()) this.dropShot(id);
+  }
+  async requestShot(entry, camera) {
+    const row = this.view?.statuses?.find(r => r.id === entry);
+    const id = camera ?? row?.cameras?.[0];
+    if (!this.view?.connected || !row?.cameras?.includes(id) ||
+        !/^camera\.[a-z0-9_]+$/.test(id)) return;
+    this.dropShot(entry);
+    const shot = {id, loading:true, controller:new AbortController()};
+    this.shots.set(entry, shot);
+    this.render();
+    const timeout = setTimeout(() => shot.controller.abort(), 15000);
+    try {
+      // Only a user action reaches this still-image endpoint. Use the
+      // current HA session, never an entity token or the Supervisor.
+      const res = await this.h.fetchWithAuth("/api/camera_proxy/" + id, {
+        cache:"no-store", signal:shot.controller.signal,
+      });
+      if (!res.ok) {
+        shot.error = [401,403].includes(res.status) ? "denied" : "shotError";
+        return;
+      }
+      const blob = await res.blob();
+      if (this.shots.get(entry) !== shot) return;
+      if (!blob.size || !/^image\/(jpeg|png|webp|gif|avif)$/i.test(blob.type)) throw Error();
+      shot.url = URL.createObjectURL(blob);
+      shot.time = new Date().toLocaleTimeString();
+    } catch {
+      shot.error = "shotError";
+    } finally {
+      clearTimeout(timeout);
+      if (this.shots.get(entry) === shot) {
+        shot.loading = false;
+        this.render();
+      }
+    }
+  }
   async openSettings(entry) {
     if (!this.h?.user?.is_admin || this.editor?.open) return;
     const row = this.view?.statuses?.find((r) => r.id === entry);
@@ -571,6 +670,7 @@ class AutoEntry extends HTMLElement {
     const t = translate(this.h.locale?.language || this.h.language);
     const dialog = document.createElement("dialog");
     this.editor = dialog;
+    dialog.dataset.entry = entry;
     dialog.className = "options";
     dialog.innerHTML = `<form class="ae">
       <header><span class="emblem">${icon(row.type)}</span>
@@ -620,6 +720,8 @@ class AutoEntry extends HTMLElement {
     main.insertAdjacentHTML("beforeend", `
       ${system ? toggle("system", "AutoEntry", !prefs.systemDisabled, "settings") : ""}
       ${toggle("enabled", t("control"), !prefs.disabled, "power")}
+      <div data-pulse-settings hidden></div>
+      ${cameraChoices(Object.keys(this.h.states ?? {}), prefs.cameras ?? [], t, this.h.states)}
       ${toggle("carControl", t("carControl"), prefs.carControl !== false, "car")}
       <small>${t("carHint")}</small>
       ${toggle("timer", t("autoClose"), !prefs.autocloseDisabled, "clock")}
@@ -669,7 +771,8 @@ class AutoEntry extends HTMLElement {
     form.oninput = updateOptions;
     form.onchange = updateOptions;
     updateOptions();
-    form.querySelector(".actions button").onclick = () => dialog.close();
+    this.refreshPulseSettings();
+    form.querySelector("footer .actions button").onclick = () => dialog.close();
     form.onsubmit = async (event) => {
       event.preventDefault();
       const save = form.querySelector('[type="submit"]');
@@ -677,6 +780,7 @@ class AutoEntry extends HTMLElement {
       const fields = form.elements;
       const changes = {
         revision: prefs.revision,
+        cameras: [...form.querySelectorAll("[data-camera-id]:checked")].map(el => el.dataset.cameraId),
         disabled: !fields.enabled.checked,
         autocloseDisabled: !fields.timer.checked,
         carControl: fields.carControl.checked,
@@ -694,6 +798,19 @@ class AutoEntry extends HTMLElement {
         save.disabled = false;
       }
     };
+  }
+  refreshPulseSettings() {
+    if (!this.editor?.open) return;
+    const slot = this.editor.querySelector("[data-pulse-settings]");
+    if (!slot) return;
+    const id = this.editor.dataset.entry;
+    const row = this.view?.connected && this.view.statuses?.find(r => r.id === id);
+    const t = translate(this.h.locale?.language || this.h.language);
+    const html = pulseControl(row, t);
+    slot.hidden = !html;
+    const feedback = this.feedback.get(id);
+    const content = html + (feedback ? `<small role="status">${esc(t(feedback.message))}</small>` : "");
+    if (slot.innerHTML !== content) slot.innerHTML = content;
   }
   updateFeedback() {
     const now = Date.now();
@@ -738,6 +855,7 @@ class AutoEntry extends HTMLElement {
       this.editor?.close();
       this.feedback.clear();
       this.guides.clear();
+      this.clearShots();
       this.view = null;
       this.render();
     }
@@ -748,6 +866,7 @@ class AutoEntry extends HTMLElement {
     this.start();
   }
   disconnectedCallback() {
+    this.clearShots();
     this.editor?.close();
     clearInterval(this.timer);
     this.timer = null;
@@ -808,6 +927,11 @@ class AutoEntry extends HTMLElement {
           : !rows.length
             ? "empty"
             : null);
+    for (const [entry, shot] of this.shots) {
+      if (problem || !rows.some(r => r.id === entry && r.cameras?.includes(shot.id)))
+        this.dropShot(entry);
+    }
+    this.refreshPulseSettings();
     const admin = this.h?.user?.is_admin;
     if (!this.content) {
       this.content = document.createElement("div");
@@ -829,10 +953,13 @@ class AutoEntry extends HTMLElement {
                     ? timestamp
                     : r.autoAt;
                 const feedback = this.feedback.get(r.id);
-                return card({ ...r, guided:this.guides.has(r.id), autoAt, feedback }, t, admin, admin, true);
+                const shot = this.shots.get(r.id);
+                const cameraNames = shot && Object.fromEntries(r.cameras.map(id =>
+                  [id, this.h.states?.[id]?.attributes?.friendly_name || id]));
+                return card({ ...r, shot, cameraNames, guided:this.guides.has(r.id), autoAt, feedback }, t, admin, admin, true);
               })
               .join("")
-      }${c.show_version === true || rows.some(r => r.needsSync) ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.15 · ${t("integrationVersion")} ${esc(v?.version || "—")} · AutoEntry ${esc(v?.appVersion || "—")}</small>` : ""}</ha-card>`,
+      }${c.show_version === true || rows.some(r => r.needsSync) ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.16 · ${t("integrationVersion")} ${esc(v?.version || "—")} · AutoEntry ${esc(v?.appVersion || "—")}</small>` : ""}</ha-card>`,
     );
   }
   getCardSize() {
