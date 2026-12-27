@@ -268,3 +268,29 @@ test("calibration starts without actuation, requires confirmation, preserves STO
     {type:"auto_entry/command",entry:"gate",action:"step",expectedStep:"stop"},
   ]);
 });
+
+test("door warnings distinguish open leaf from unlocked lock on both surfaces",()=>{
+  for (const compact of [false,true]) {
+    const draw = (closed,lock,type="door") => card({id:"front",type,closed,lock,
+      state:closed===null?"unknown":closed?lock:"opened"},translate("pl"),false,false,compact);
+    for(const lock of ["locked","unlocked","open","unknown"]){
+      const html=draw(false,lock);
+      assert.match(html,/data-door-alert="open"/);
+      assert.match(html,/data-door-open="true"/);
+      assert.match(html,/Drzwi otwarte/);
+      assert.doesNotMatch(html,/data-lock=|niezaryglowane/);
+    }
+    for(const lock of ["unlocked","open"]){
+      const html=draw(true,lock);
+      assert.match(html,/data-door-alert="unlocked"/);
+      assert.match(html,/data-lock="unlocked".*\s*<circle r="16" fill="#c91d2b"/);
+      assert.match(html,/Drzwi zamknięte, ale niezaryglowane/);
+      assert.doesNotMatch(html,/Drzwi otwarte/);
+    }
+    assert.match(draw(null,"unlocked"),/Zamek odryglowany/);
+    assert.doesNotMatch(draw(null,"unlocked"),/Drzwi zamknięte/);
+    for(const html of [draw(true,"locked"),draw(true,"unknown"),draw(null,"unknown"),
+      draw(false,"open","gate"),draw(false,"open","wicket")])
+      assert.doesNotMatch(html,/data-door-alert=/);
+  }
+});

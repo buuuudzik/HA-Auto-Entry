@@ -410,7 +410,7 @@ export function createRuntime({ ha, file }) {
         .sort(),
     }),
     widgetView: () => ({
-      appVersion: "0.3.14",
+      appVersion: "0.3.15",
       connected,
       widgetsAdminOnly: config.widgetsAdminOnly,
       statuses: rows,

@@ -42,6 +42,10 @@ export const cardCss = `
 .ae .headline,.ae .metric,.ae .chips,.ae .actions,.ae .tag,.ae .clock,.ae button,.ae .note{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .ae .headline strong{font-size:17px;line-height:1.25;flex:1;min-width:88px;letter-spacing:-.3px}
 .ae .headline>svg{color:#079b88}
+.ae[data-door-alert] .headline>svg{color:#e33c42}
+.ae .door-warning{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:12px;background:#ffe8e6;color:#991b24;font-size:14px;font-weight:750;line-height:1.35}
+.ae .door-warning svg{flex:none;stroke-width:2.2}
+.ae[data-door-alert="open"] .door-warning{background:#bd202b;color:#fff}
 .ae .tag,.ae .clock{font-size:12px;font-weight:650;padding:5px 9px;border-radius:20px;gap:5px;background:#fff0d4;color:#884d03}
 .ae .safe{background:#d8f6e8;color:#006449}
 .ae .neutral{background:var(--tint);color:var(--muted)}
@@ -220,6 +224,12 @@ function person() {
     <path d="M0-3.5V2" stroke-width="4"/>
   </g>`;
 }
+function doorAlert(r) {
+  if (r.type !== "door") return null;
+  if (r.closed === false) return "open";
+  if (["unlocked", "open"].includes(r.lock)) return "unlocked";
+  return null;
+}
 function entrance(r, t) {
   const gate = r.type === "gate",
     door = r.type === "door";
@@ -277,14 +287,22 @@ function entrance(r, t) {
   if (!known)
     art += `<rect width="320" height="132" fill="#d6e2e8" opacity=".83"/><circle cx="160" cy="66" r="21" fill="#526776"/><text x="160" y="75" font-size="26" text-anchor="middle" fill="white">?</text>`;
   let label = "";
+  if (door && r.closed === false) {
+    label = esc(t("doorOpen"));
+    art += `<g data-door-open="true">
+      <path d="M121 113V13h78v100" fill="none" stroke="#cf2534" stroke-width="4" stroke-linejoin="round"/>
+      <circle cx="160" cy="64" r="17" fill="#c91d2b" stroke="white" stroke-width="2"/>
+      <path d="M160 55v10m0 7v.2" stroke="white" stroke-width="4" stroke-linecap="round"/>
+    </g>`;
+  }
   if (door && r.closed && ["locked", "unlocked", "open"].includes(r.lock)) {
     const locked = r.lock === "locked";
     label = esc(t(locked ? "locked" : "unlocked"));
     art += `<g transform="translate(160 85)" data-lock="${locked ? "locked" : "unlocked"}">
-      <circle r="16" fill="#143d46" opacity=".94"/>
+      <circle r="16" fill="${locked ? "#143d46" : "#c91d2b"}" stroke="${locked ? "none" : "white"}" stroke-width="1.7"/>
       <path d="${locked ? "M-5-2v-3a5 5 0 0 1 10 0v3" : "M-5-2v-3a5 5 0 0 1 10 0"}" stroke="#fff" stroke-width="2.6" stroke-linecap="round" fill="none"/>
-      <rect x="-8" y="-2" width="16" height="12" rx="3" fill="${locked ? "#6debc4" : "#ffca62"}"/>
-      <path d="M0 3v3" stroke="#143d46" stroke-linecap="round" stroke-width="3"/></g>`;
+      <rect x="-8" y="-2" width="16" height="12" rx="3" fill="${locked ? "#6debc4" : "#fff"}"/>
+      <path d="M0 3v3" stroke="${locked ? "#143d46" : "#c91d2b"}" stroke-linecap="round" stroke-width="3"/></g>`;
   }
   if (gate && r.lamp) {
     const lit = r.lamp === "lit";
@@ -465,6 +483,9 @@ export function card(r, t, admin = false, editable = admin, compact = false) {
           : r.lock === "jammed" || r.closed === false
             ? "alert"
             : "";
+  const warning = doorAlert(r);
+  const warningText = warning === "open" ? "doorOpen" :
+    r.closed === true ? "doorUnlocked" : "lockReleased";
   const hideLock = r.type === "door" && !r.closed;
   const mark = working
     ? "spinner"
@@ -478,10 +499,11 @@ export function card(r, t, admin = false, editable = admin, compact = false) {
   const lock = r.lock === "open" ? "opened" : r.lock || "unknown";
   const progress = gate && r.percent != null
     ? ` data-gate="${esc(r.id || r.type)}" data-position="${Number(r.percent)}" data-direction="${esc(r.state)}"${r.visualTarget != null ? ` data-target="${Number(r.visualTarget)}"` : ""}` : "";
-  return `<div class="ae"${progress}><div class="headline">${icon(r.type)}<strong>${esc(r.name)}</strong>
+  return `<div class="ae"${warning ? ` data-door-alert="${warning}"` : ""}${progress}><div class="headline">${icon(r.type)}<strong>${esc(r.name)}</strong>
  ${admin ? `<button class="gear" title="${t("settings")}" aria-label="${t("settings")}" data-settings="${esc(r.id)}">${icon("gear")}</button>` : ""}</div>
  ${compact ? `<div class="stage">${entrance(r, t)}${gate && r.percent != null && r.percent > 0 && r.percent < 100 ? `<span class="percent" data-percent>${Number(r.percent)}%</span>` : ""}</div>` : entrance(r, t)}
- ${compact ? "" : `<div class="metric"><span class="tag ${tone}">${icon(mark)}${t(gate || working || r.lock === "jammed" ? r.state : r.closed == null ? "unknown" : r.closed ? "closed" : "opened")}</span>
+ ${warning ? `<div class="door-warning" role="status">${icon(warning === "open" ? "door" : "unlock")}<span>${t(warningText)}</span></div>` :
+ compact ? "" : `<div class="metric"><span class="tag ${tone}">${icon(mark)}${t(gate || working || r.lock === "jammed" ? r.state : r.closed == null ? "unknown" : r.closed ? "closed" : "opened")}</span>
  ${gate ? `<b>${t("percent")} · <span data-percent>${r.percent == null ? "—" : r.percent + "%"}</span></b>` : `<b>${hideLock ? "" : icon(r.lock === "locked" ? "lock" : r.lock === "unlocked" ? "unlock" : "info")}${t("lock")} · ${t(lock)}</b>`}</div>`}
  ${gate && !compact ? `<div class="bar"><div style="transform:scaleX(${(r.percent ?? 0) / 100})"></div></div>` : ""}
  ${controls(r, t)}
@@ -810,7 +832,7 @@ class AutoEntry extends HTMLElement {
                 return card({ ...r, guided:this.guides.has(r.id), autoAt, feedback }, t, admin, admin, true);
               })
               .join("")
-      }${c.show_version === true || rows.some(r => r.needsSync) ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.14 · ${t("integrationVersion")} ${esc(v?.version || "—")} · AutoEntry ${esc(v?.appVersion || "—")}</small>` : ""}</ha-card>`,
+      }${c.show_version === true || rows.some(r => r.needsSync) ? `<small style="display:block;text-align:right;padding:0 16px 10px;color:var(--secondary-text-color)">${t("cardVersion")} 0.3.15 · ${t("integrationVersion")} ${esc(v?.version || "—")} · AutoEntry ${esc(v?.appVersion || "—")}</small>` : ""}</ha-card>`,
     );
   }
   getCardSize() {

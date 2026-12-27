@@ -1,4 +1,6 @@
-# AutoEntry 0.3.14
+# AutoEntry 0.3.15
+
+Open and unlocked doors have distinct red warnings. The app and cards are 0.3.15. Core integration 0.3.14 remains current. Refresh the dashboard after updating.
 
 **Step/Stop** sends one pulse to a cyclic gate. If the next direction is unknown, open **Calibrate position**. Watch the entire travel area and confirm each pulse only when clear. The guide never starts motion by itself. A stationary gate with a confirmed closed contact restores the reference position. The next observed opening can start the full autoclose timer. Reinstall the integration and cards, restart Home Assistant Core and refresh the browser after updating.
 
@@ -35,6 +37,10 @@ Choose a cover or self-resetting pulse outputs for a gate. For locks, opening me
 Lamp state changes within the last 3 seconds indicate movement, including a change to off. A constant signal times out. The final estimate uses the last edge. Only the closed contact confirms 100%. A full opening is inferred from elapsed time. The first out-and-back cycle may be partial, so verify calibration. After a restart away from the closed limit or an ambiguous reversal the percentage may be unavailable until the next closed limit. Never use this estimate as a safety interlock.
 
 ## Polski
+
+W wersji 0.3.15 czerwone ostrzeżenia rozróżniają otwarte drzwi i odryglowany zamek. Integracja Core pozostaje w wersji 0.3.14. Po aktualizacji z 0.3.14 odśwież pulpit.
+
+![Drzwi niezaryglowane i otwarte](screenshots/door-warnings-pl.png)
 
 Z GeoTrigger 0.8.5 dojazd po postoju w strefie **Blisko** korzysta z istniejącej reguły przyjazdu, bez dodatkowego przełącznika. Po zmianie P → D/R auto musi być zajęte i dwa razy wyraźnie zbliżyć się według świeżych odczytów GPS. AutoEntry otwiera tylko potwierdzoną zamkniętą, nieruchomą bramę. Drzwi nadal respektują swoją regułę przyjazdu. Zaktualizuj oba dodatki i integracje, a następnie uruchom ponownie HA Core.
 

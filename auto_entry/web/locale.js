@@ -8,6 +8,9 @@ export const languages = {
   pt: "Português",
 };
 const strings = {
+  doorOpen: "Door open|Drzwi otwarte|Tür offen|Puerta abierta|Porte ouverte|Porta aperta|Porta aberta",
+  doorUnlocked: "Door closed, unlocked|Drzwi zamknięte, ale niezaryglowane|Tür geschlossen, nicht verriegelt|Puerta cerrada sin bloquear|Porte fermée, non verrouillée|Porta chiusa, non bloccata|Porta fechada, destrancada",
+  lockReleased: "Lock unlocked|Zamek odryglowany|Schloss entriegelt|Cerradura desbloqueada|Serrure déverrouillée|Serratura sbloccata|Fechadura destrancada",
   carControl: "Car control|Sterowanie autem|Fahrzeugsteuerung|Control por vehículo|Commande par véhicule|Controllo tramite auto|Controlo pelo veículo",
   carHint: "Off ignores cars and shared places. Separate trackers, buttons and autoclose keep working.|Wyłączenie pomija auta i zbiorcze miejsca. Osobno przypisane lokalizatory, przyciski i autozamykanie nadal działają.|Aus ignoriert Autos und Sammelorte. Separate Tracker, Tasten und Automatik bleiben aktiv.|Desactivado ignora vehículos y lugares agrupados. Los localizadores separados, botones y cierre automático siguen activos.|Désactiver ignore les voitures et lieux groupés. Les balises séparées, boutons et la fermeture automatique restent actifs.|Disattivando si ignorano auto e luoghi aggregati. Localizzatori separati, pulsanti e chiusura automatica restano attivi.|Desligar ignora carros e locais agrupados. Localizadores individuais, botões e fecho automático continuam ativos.",
   on: "On|Wł.|Ein|Sí|Oui|Sì|Sim",
