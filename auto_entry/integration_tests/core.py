@@ -271,6 +271,12 @@ async def run(home):
         assert commands.count(cycle_command) == 4
         await select("step_received")
         assert commands.count(cycle_command) == 4
+        await asyncio.sleep(5.6)  # 5 s relay guard plus the 200 ms status poll
+        assert await manual("restricted", action="recover") == "unauthorized"
+        assert await manual("user", action="recover") == {}
+        assert commands.count(cycle_command) == 5
+        assert await manual("admin", action="recover") == "blocked"
+        assert commands.count(cycle_command) == 5
         assert await hass.config_entries.async_reload(entry.entry_id)
         await wait_for(
             lambda: (

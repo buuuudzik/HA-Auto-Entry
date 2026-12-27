@@ -535,7 +535,7 @@ export function controller(ha, log = () => {}) {
     function reserve(a, token, source = "manual") {
       const cmd = actions[a];
       if (!cmd) throw Error("Action blocked");
-      const step = a === "step";
+      const step = a === "step" || a === "recover";
       if (step) a = cmd.stepAction;
       if (a !== "open" || cmd.reverse) m.alert = null;
       if (a === "stop") {
@@ -847,6 +847,22 @@ export function controller(ha, log = () => {}) {
         delete actions[action];
         r.reasons[action] = "automationPaused";
       }
+    }
+    // A stopped gate away from its limit can lose the relay sequence.
+    // Re-evaluate this separate manual action on every reservation, including
+    // after confirmation. Never infer a direction from the percentage.
+    if (gate && cycleAvailable() && !actions.close && !actions.open &&
+        r.closed === false && r.moving === false && !r.blocked &&
+        !r.autoBlocked && !geoBusy && !m.attempt && !m.pending &&
+        ["opened", "not_closed", "partial"].includes(r.state)) {
+      actions.recover = { ...actions.step, stepAction: "pulse" };
+      r.manualOnly.push("recover");
+    }
+    function cycleAvailable() {
+      if (!c.cycle || c.cover || c.close || !actions.step) return false;
+      const signal = state(c.cycle);
+      return c.cycle.startsWith("switch.") ? signal === "off" :
+        !!signal && signal !== "unavailable";
     }
     m.blockedClose = () => {
       const reason = r.reasons.close;

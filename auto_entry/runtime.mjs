@@ -264,7 +264,7 @@ export function createRuntime({ ha, file }) {
       cancel = false,
       stepAction,
     }) {
-      if (!connected || !["open", "stop", "close", "step"].includes(action))
+      if (!connected || !["open", "stop", "close", "step", "recover"].includes(action))
         throw Error("Offline");
       refresh();
       if (pauses.has(id)) throw Error("Entry paused");
@@ -422,7 +422,7 @@ export function createRuntime({ ha, file }) {
     async loaded() {
       try {
         return (
-          (await ha.call("auto_entry/status")).version === "0.3.12" &&
+          (await ha.call("auto_entry/status")).version === "0.3.13" &&
           subscriptions.size > 0
         );
       } catch {

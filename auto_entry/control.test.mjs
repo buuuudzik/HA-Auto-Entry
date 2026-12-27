@@ -1086,3 +1086,37 @@ test("car switch prevents a parked car unlocking the door without disabling manu
   assert.deepEqual(calls,[]);
   assert.equal(ctrl.reserve(e.id,"open","test").service,"unlock");
 });
+
+test("manual recovery after failed cyclic close never assumes a direction", () => {
+  const {step,set,ctrl,calls} = setup({cover:null, cycle:"switch.pulse"});
+  set("switch.pulse","off");
+  step(0, {state:"opening",moving:true});
+  step(1);
+  step(6);
+  const failed = step(90);
+  assert.equal(failed.failed,true);
+  assert.equal(failed.actions.close,undefined);
+  assert.equal(failed.actions.recover?.stepAction,"pulse");
+  assert.equal(ctrl.reserve("drive","recover","token").service,"turn_on");
+  assert.equal(step(91).actions.recover,undefined);
+  assert.equal(step(96,closed).failed,false);
+  assert.equal(step(97,closed).actions.recover,undefined);
+  assert.deepEqual(calls,["turn_on","create"]);
+});
+test("manual recovery requires current signals, a stationary gate and clear path",()=>{
+  const {step,set,ctrl}=setup({cover:null,cycle:"switch.pulse",autocloseDisabled:true,
+    blocks:[{...motion,autoOnly:true,mode:"level"}]});
+  set(motion.id,"off");
+  for(const signal of ["unknown","unavailable","on"]) {
+    set("switch.pulse",signal);
+    assert.equal(step(1).actions.recover,undefined);
+  }
+  set("switch.pulse","off");
+  assert.ok(step(2).actions.recover);
+  for(const row of [{state:"unknown",closed:null},{pauseUntil:9000},closed,{moving:true,state:"moving"}]){
+    assert.equal(step(3,row).actions.recover,undefined);
+    assert.throws(()=>ctrl.reserve("drive","recover","token"));
+  }
+  set(motion.id,"on");
+  assert.equal(step(4).actions.recover,undefined);
+});

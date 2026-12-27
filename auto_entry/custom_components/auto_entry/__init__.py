@@ -25,7 +25,7 @@ def card_view(result, user):
     if result["widgetsAdminOnly"] and not user.is_admin:
         return {"accessDenied": True, "statuses": []}
     return {
-        "version": "0.3.12",
+        "version": "0.3.13",
         "connected": result["connected"],
         "statuses": [
             {
@@ -155,6 +155,8 @@ async def run_command(hass, entry_id, action, context, user=None, widget=False):
     if await reserve() != cmd:
         raise ActionBlocked("Action changed")
     if widget:
+        if action == "recover":
+            action = "step"
         # Mirror an accepted request without invoking the select service again.
         async_dispatcher_send(hass, f"{DOMAIN}_received_{entry_id}", action, context)
     if cmd.get("cancel"):
@@ -208,7 +210,7 @@ async def async_setup(hass, config):
         {
             vol.Required("type"): "auto_entry/command",
             vol.Required("entry"): str,
-            vol.Required("action"): vol.In(["open", "stop", "close", "step"]),
+            vol.Required("action"): vol.In(["open", "stop", "close", "step", "recover"]),
         }
     )
     @websocket_api.async_response

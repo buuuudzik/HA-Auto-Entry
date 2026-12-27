@@ -1,4 +1,6 @@
-# AutoEntry 0.3.12
+# AutoEntry 0.3.13
+
+**Single pulse** is a manual recovery option for a stationary gate with a shared relay and uncertain direction. Confirm only with a full view of the clear travel area. Update the integration and cards, restart Core and refresh the browser.
 
 **Phone alerts** are opt-in per entrance. Enter separate Android and iOS mobile_app actions. Choose command or detected motion for the first alert. Only the open gate or unlocked lock status confirms success. Closing problems can be enabled independently. AutoEntry clears the warning two seconds before a scheduled retry. Alerts never initiate another attempt.
 
@@ -52,7 +54,9 @@ W integracji AutoEntry każda brama ma własne urządzenie z encjami **Stan** i 
 
 **Ograniczenia.** Tylko czujnik zamknięcia potwierdza 100%. Wartość 0% wynika z czasu. Pierwszy cykl częściowy może zaniżyć wynik nauki. Bez krańcówki otwarcia nie da się potwierdzić pełnego otwarcia ani pewnie wykryć każdej zmiany kierunku. Po restarcie przy niezamkniętej bramie lub po niejednoznacznym ruchu procent może być niedostępny do kolejnego zamknięcia. Nie używaj oszacowania jako zabezpieczenia.
 
-### Sterowanie w wersji 0.3.10
+### Sterowanie w wersji 0.3.13
+
+**Pojedynczy impuls** pojawia się przy zatrzymanej bramie ze wspólnym przekaźnikiem, gdy AutoEntry nie może ustalić kierunku. Potwierdzaj wyłącznie przy pełnej widoczności i wolnej strefie ruchu. Po aktualizacji zainstaluj ponownie integrację i karty, uruchom ponownie HA Core i odśwież przeglądarkę.
 
 Podczas oczekiwania na wykonanie polecenia GeoTrigger sensor informacji wejścia udostępnia atrybut `geo_wait`. Aktualizacja integracji jest potrzebna do rejestrowania tego okresu na mapie GeoTrigger. Utrata wiarygodnej pozycji auta anuluje oczekujące polecenie tego źródła.
 

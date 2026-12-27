@@ -49,6 +49,7 @@ r.configure(config);
 sink.snapshot(
   Object.entries({
     "light.gate": "off",
+    "button.cycle": "unknown",
     "sensor.car_home_open_request": "false",
     "sensor.car_home_close_request": "false",
     "binary_sensor.limit": "on",

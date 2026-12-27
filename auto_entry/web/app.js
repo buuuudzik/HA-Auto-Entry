@@ -1,6 +1,6 @@
 import { weekEditor } from "./week.js";
 import { setupJourneys, readSource } from "./journey.js";
-import { paint, execute, card, cardCss, icon, esc } from "./widget.js";
+import { paint, execute, commandProblem, card, cardCss, icon, esc } from "./widget.js";
 import { languages, translate } from "./locale.js";
 const $ = (q) => document.querySelector(q),
   dialog = $("dialog");
@@ -147,13 +147,14 @@ function list() {
   for (const btn of document.querySelectorAll("[data-action]"))
     btn.onclick = async () => {
       try {
+        if (btn.dataset.action === "recover" && !confirm(btn.dataset.confirm)) return;
         await execute(
           window.parent.document.querySelector("home-assistant").hass,
           btn,
         );
       } catch (err) {
         warn(err);
-        $("#notice").textContent = t("commandError");
+        $("#notice").textContent = t(commandProblem(err));
       }
     };
   for (const btn of document.querySelectorAll("[data-index]"))

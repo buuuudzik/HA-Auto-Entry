@@ -213,3 +213,13 @@ test("the car control badge is a bare label and appears only when enabled", () =
     }
   }
 });
+
+test("recovery requires server permission and a confirmation on both surfaces",()=>{
+  const gate={id:"drive",type:"gate",state:"opened",closed:false,failed:true};
+  for(const actions of [["recover"],{recover:{stepAction:"pulse"}}]){
+    const html=render({...gate,actions});
+    assert.match(html,/data-action="recover" data-confirm=.*Wysłać jeden impuls/);
+    assert.doesNotMatch(html,/data-action="close" data-preferred/);
+  }
+  assert.doesNotMatch(render({...gate,actions:["step"]}),/data-action="recover"/);
+});

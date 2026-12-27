@@ -83,6 +83,8 @@ const strings = {
     "Check contact or actuator signal|Sprawdź kontaktron i sygnał napędu|Kontakt und Antrieb prüfen|Comprueba contacto y motor|Vérifier le contact et le moteur|Verifica contatto e motore|Verifique contacto e motor",
   lostBlock:
     "Blocker signal unavailable|Brak sygnału czujki blokującej|Sperrsignal fehlt|Señal de bloqueo ausente|Signal de blocage absent|Segnale di blocco assente|Sinal de bloqueio ausente",
+  recover: "Single pulse|Pojedynczy impuls|Einzelimpuls|Pulso único|Impulsion unique|Impulso singolo|Impulso único",
+  confirmPulse: "The gate can move either way. Only send one pulse if you can see the entire gate and the area is clear. Continue?|Brama może ruszyć w dowolnym kierunku. Potwierdź tylko wtedy, gdy widzisz całą bramę i strefa ruchu jest wolna. Wysłać jeden impuls?|Das Tor kann in beide Richtungen fahren. Nur bei voller Sicht und freiem Fahrbereich einen Impuls senden. Fortfahren?|La puerta puede moverse en cualquier dirección. Confirma solo con visibilidad total y la zona libre. ¿Enviar un pulso?|Le portail peut bouger dans les deux sens. Confirmez uniquement avec une vue complète et une zone dégagée. Envoyer une impulsion ?|Il cancello può muoversi in entrambe le direzioni. Conferma solo con piena visibilità e area libera. Inviare un impulso?|O portão pode mover-se em qualquer direção. Confirma apenas com visibilidade total e área livre. Enviar um impulso?",
   uncertain:
     "Next pulse direction unknown|Nieznany kierunek po impulsie|Impulsrichtung unbekannt|Sentido del pulso desconocido|Sens de l’impulsion inconnu|Direzione impulso incerta|Direção do impulso incerta",
   waiting:
